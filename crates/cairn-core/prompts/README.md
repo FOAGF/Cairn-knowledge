@@ -92,7 +92,7 @@ harnesses test exactly what the app sends. The M6 templates are `ask-plan`, `ask
 | `check-retry` | the one retry after unreadable JSON | default | json | no | FR-KN-SV-1 |
 | `keep-one-topic` | keep only the clicked topic | default | page | yes | FR-KN-DV-3 |
 | `suggest-merge` | fill the merge result | default | page | yes | FR-KN-DU-5 |
-| `suggest-groups` | groups for the ungrouped pages, in batches | default | json | no | FR-KN-GR-3 |
+| `suggest-groups` | groups for the ungrouped pages, in batches | default | json | no | FR-KN-GR-3 (no button since D-97, kept unused) |
 | `ask-plan` | the first step of every assistant message: kind of request, search words, filters, references, out-of-scope categories, the intro line of a find | conversation | json | no | FR-LLM-AS-1, 2, 3, 4, 9, 10, 11 |
 | `ask-answer` | the answer from the numbered sources with `[n]` citations, or labelled general knowledge; earlier turns as chat messages | conversation | text | yes | FR-LLM-AS-1, 4, 8, 9, 10, 11 |
 | `ask-action` | the proposed changes of a create or change request, for the confirmation card, with content from the sources where the request points at it (D-83); never deletes | conversation | json | no | FR-LLM-AS-3, FR-LLM-AS-14, FR-KN-GL-7 |

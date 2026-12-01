@@ -2,7 +2,7 @@
 // adds checkboxes for changing many pages at once (FR-KN-UI-3): a category, group or "Ungrouped"
 // ticks the pages shown under it. In external mode groups hold groups (FR-KN-EXT-2): the tree
 // nests them, and a group's tick covers the groups inside it.
-import { Check, CheckSquare, ChevronDown, ChevronRight, FileText, FolderInput, FolderOpen, FolderPlus, MoreHorizontal, Pencil, Search, Sparkles, Trash2 } from 'lucide-react'
+import { Check, CheckSquare, ChevronDown, ChevronRight, FileText, FolderInput, FolderOpen, FolderPlus, MoreHorizontal, Pencil, Search, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { CategoryDot } from '@/components/shared/tint'
@@ -177,7 +177,9 @@ export function KnowledgeTree({
         </Button>
       </div>
 
-      <div className="-mx-1 max-h-[calc(100vh-24rem)] min-h-40 space-y-1 overflow-y-auto border-t px-1 pt-3">
+      {/* Out to the panel's edges: WebKitGTK's scroll bar is drawn over the content, and the panel's
+          padding keeps it clear of the buttons at the right of each category. */}
+      <div className="-mx-3 max-h-[calc(100vh-24rem)] min-h-40 space-y-1 overflow-y-auto border-t px-3 pt-3">
         {shownCategories.map((category) => {
           const projGroups = groups.filter((g) => g.categoryId === category.id)
           const projPages = pages.filter((p) => p.categoryId === category.id)
@@ -197,11 +199,6 @@ export function KnowledgeTree({
                 <Button variant="ghost" size="icon-sm" title={k.newGroup} aria-label={tr.newGroupIn(category.name)} onClick={() => setDialog({ kind: 'new', categoryId: category.id })}>
                   <FolderPlus />
                 </Button>
-                {ungrouped.length > 0 && (
-                  <Button variant="ghost" size="icon-sm" title={tr.suggestGroupsHint} aria-label={tr.suggestGroupsIn(category.name)} onClick={() => setDialog({ kind: 'suggest', categoryId: category.id })}>
-                    <Sparkles />
-                  </Button>
-                )}
               </div>
               {open && (
                 <div className="ml-3 border-l pl-2">

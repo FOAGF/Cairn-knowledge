@@ -49,8 +49,6 @@ export const knowledge: Messages['knowledge'] = {
     selectPagesOf: (name) => `选择“${name}”中的页面`,
     selectUngroupedOf: (category) => `选择“${category}”中未分组的页面`,
     newGroupIn: (category) => `在“${category}”中新建分组`,
-    suggestGroupsHint: '为未分组的页面建议分组',
-    suggestGroupsIn: (category) => `为“${category}”建议分组`,
     noPagesMatch: '没有匹配的页面。',
     actionsFor: (group) => `“${group}”的操作`,
     editNameDescription: '编辑名称和描述',
@@ -201,28 +199,6 @@ export const knowledge: Messages['knowledge'] = {
     sameText: '两者的正文相同；只有文件的其他信息（标签、来源）可能不同。',
     backToEditing: '返回编辑',
     saving: '正在保存…',
-  },
-  suggest: {
-    title: (category) => (category ? `为“${category}”建议分组` : '建议分组'),
-    description: '为不在任何分组中的页面提供建议。在你批准之前，不会有任何更改。',
-    reading: '正在读取未分组的页面…',
-    unavailable: (message) => `${message} 你可以用“新建分组”按钮手动创建分组，再把页面移进去。`,
-    openSettings: '打开设置',
-    noSuggestions: '没有建议：没有未分组的页面，或者没有合适的分组。',
-    group: (name) => <>分组：{name}</>,
-    newGroup: (name, description) => (
-      <>
-        新分组：{name}
-        {description && `——${description}`}
-      </>
-    ),
-    noGroupSkip: '不分组（跳过）',
-    movedTo: (group) => `已移到 ${group}`,
-    approve: '批准',
-    skip: '跳过',
-    allHandled: '所有建议都已处理。',
-    done: '完成',
-    newChoice: (name) => `${name}（新）`,
   },
   tagInput: {
     placeholder: '添加标签…',

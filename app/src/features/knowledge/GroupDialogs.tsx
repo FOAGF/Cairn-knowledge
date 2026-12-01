@@ -144,5 +144,4 @@ export type GroupDialogState =
   | { kind: 'rename'; group: Group }
   | { kind: 'move'; group: Group }
   | { kind: 'delete'; group: Group }
-  | { kind: 'suggest'; categoryId: string }
   | null

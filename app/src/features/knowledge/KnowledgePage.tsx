@@ -17,7 +17,6 @@ import { KnowledgeOverview } from './KnowledgeOverview'
 import { KnowledgeTree, type PageSelection } from './KnowledgeTree'
 import { PageBulkBar } from './PageBulkBar'
 import { ExportFolderDialog, ImportFolderDialog } from './MarkdownFolderDialogs'
-import { SuggestGroupsDialog } from './SuggestGroupsDialog'
 import { PageView } from './PageView'
 import { toPageFilter, type PageFilters } from './utils'
 import { cn } from '@/lib/utils'
@@ -165,7 +164,6 @@ export default function KnowledgePage() {
       {ticked.length > 0 && <PageBulkBar pages={ticked} onClear={() => setSelected(new Set())} />}
       <ImportFolderDialog open={folderDialog === 'import'} onClose={() => setFolderDialog(null)} defaultCategoryId={categoryId || undefined} />
       <ExportFolderDialog open={folderDialog === 'export'} onClose={() => setFolderDialog(null)} />
-      {dialog?.kind === 'suggest' && <SuggestGroupsDialog key={dialog.categoryId} categoryId={dialog.categoryId} onClose={() => setDialog(null)} />}
       <GroupNameDialog
         open={dialog?.kind === 'new'}
         title={newParent ? k.screen.newGroupIn(newParent.name) : k.newGroup}

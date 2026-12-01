@@ -11,8 +11,7 @@ Spec: [`../docs/requirements.md`](../docs/requirements.md).
   - the save checks: topic, group, tags, glossary suggestions, duplicates by meaning;
   - *Keep one topic only*;
   - the merge screen's start and *Suggest merge*;
-  - task → knowledge;
-  - *Suggest groups*.
+  - task → knowledge.
 - **How the UI uses them:**
   - Streamed text arrives through `src/api/llm.ts` (`useLlmStream`, `cancelJob` for *Stop*, `isLlmUnavailable` when no model is set).
   - The "N possible glossary terms" card is `features/glossary/TermSuggestions.tsx`, shared by the chat card and the review step.

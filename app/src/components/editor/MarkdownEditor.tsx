@@ -334,7 +334,15 @@ export function MarkdownEditor({
   // in) would be overwritten by this older value.
   useLayoutEffect(() => {
     const v = view.current
-    if (v && value !== v.state.doc.toString() && !reported.current.includes(value)) {
+    if (!v) return
+    const caughtUp = reported.current.lastIndexOf(value)
+    if (caughtUp >= 0) {
+      // The parent has this text now: older ones can't come back as catching up any more, so a
+      // deliberate reset to one of them (a comment box emptied after *Add*) is loaded.
+      reported.current = reported.current.slice(caughtUp + 1)
+      return
+    }
+    if (value !== v.state.doc.toString()) {
       reported.current = []
       v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value } })
     }

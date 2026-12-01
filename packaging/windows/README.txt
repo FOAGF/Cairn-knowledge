@@ -8,7 +8,7 @@ no installer, no Start menu entry and no uninstaller.
 
 The "lite" zip (its name ends in -lite) is the same without the search model, so it is a
 smaller download. Search by words works as usual; search by meaning needs the model, which
-Settings > Search can download (about 200 MB) or add from a file.
+Settings > Models & defaults can download (about 200 MB) or add from a file.
 
 1. Unzip this folder OUTSIDE OneDrive
 -------------------------------------

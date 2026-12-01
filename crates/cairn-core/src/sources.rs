@@ -194,6 +194,50 @@ pub fn excerpts(pieces: &[String], scores: &[f32], budget: usize) -> String {
     out.join("\n\n")
 }
 
+/// Scores each piece by how many of the query's words it contains: the fallback when the search
+/// model can't rank them. Latin words of two or more letters as they are; Chinese, which has no
+/// spaces, as each pair of neighbouring characters (a lone character on its own), so
+/// "请提取安全注意事项" finds the pieces with 安全 and 注意 (NFR-I18N-4).
+pub fn score_by_words(pieces: &[String], query: &str) -> Vec<f32> {
+    fn add(terms: &mut Vec<String>, t: String) {
+        if !terms.contains(&t) {
+            terms.push(t);
+        }
+    }
+    let mut terms: Vec<String> = Vec::new();
+    let mut word = String::new();
+    let mut han: Vec<char> = Vec::new();
+    for c in query.to_lowercase().chars().chain(std::iter::once(' ')) {
+        let is_han = crate::search::is_han(c);
+        if !is_han {
+            match han.len() {
+                0 => {}
+                1 => add(&mut terms, han[0].to_string()),
+                _ => han.windows(2).for_each(|w| add(&mut terms, w.iter().collect())),
+            }
+            han.clear();
+        }
+        if c.is_alphanumeric() && !is_han {
+            word.push(c);
+            continue;
+        }
+        let w = std::mem::take(&mut word);
+        if w.chars().count() > 1 {
+            add(&mut terms, w);
+        }
+        if is_han {
+            han.push(c);
+        }
+    }
+    pieces
+        .iter()
+        .map(|p| {
+            let p = p.to_lowercase();
+            terms.iter().filter(|t| p.contains(t.as_str())).count() as f32
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -322,5 +366,17 @@ mod tests {
         assert_eq!(out, format!("{}\n\n{}\n\n{EXCERPT_GAP}", ps[0], ps[1]));
         // Nothing fits: empty rather than a lone gap.
         assert_eq!(excerpts(&ps, &scores, 1), "");
+    }
+
+    #[test]
+    fn words_score_pieces_in_english_and_chinese() {
+        let pieces: Vec<String> = ["Unpacking the pump.", "安全注意事项：佩戴手套。", "Hose pressure test."]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(score_by_words(&pieces, "Pump hose, a test"), vec![1.0, 0.0, 2.0]);
+        let zh = score_by_words(&pieces, "请提取安全注意事项");
+        assert!(zh[1] >= 3.0 && zh[0] == 0.0 && zh[2] == 0.0, "{zh:?}");
+        // A lone character counts; mixed text is split where Chinese starts.
+        assert_eq!(score_by_words(&pieces, "戴 pump安全"), vec![1.0, 2.0, 0.0]);
     }
 }

@@ -118,14 +118,20 @@ impl Db {
                 // a start-up that finds them must not undo the import (startup.rs).
                 let marker = import_swapped_marker(&self.paths);
                 if let Err(e) = std::fs::File::create(&marker).and_then(|f| f.sync_all()) {
-                    tracing::warn!(error = %e, "could not write the import marker");
+                    tracing::error!(error = %e, "could not write the import marker");
                 }
+                let mut cleaned = true;
                 for p in &live {
                     if let Err(e) = remove_any(&pre_import_stash(p)) {
+                        cleaned = false;
                         tracing::warn!(error = %e, "could not remove a pre-import leftover");
                     }
                 }
-                let _ = std::fs::remove_file(&marker);
+                // A stash left behind (e.g. a file another program holds open) keeps the marker, so
+                // the next start finishes the clean-up instead of undoing the import.
+                if cleaned {
+                    let _ = std::fs::remove_file(&marker);
+                }
                 Ok(())
             }
             Err(e) => {

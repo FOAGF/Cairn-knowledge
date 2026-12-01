@@ -45,6 +45,11 @@ impl DataPaths {
         self.root.join("backups")
     }
 
+    /// The backups made before a knowledge-mode switch (D-72).
+    pub fn switch_backups_dir(&self) -> PathBuf {
+        self.root.join("switch-backups")
+    }
+
     /// Pasted images and other page attachments (FR-KN-ED-3).
     pub fn attachments_dir(&self) -> PathBuf {
         self.root.join("attachments")

@@ -220,7 +220,7 @@ pub fn dev_copy_sample(db: &Db) -> Result<PathBuf> {
 
 /// The folder of the switch backups, inside the data folder.
 pub fn switch_backups_dir(db: &Db) -> PathBuf {
-    db.paths().root.join("switch-backups")
+    db.paths().switch_backups_dir()
 }
 
 /// One switch backup (FR-KN-EXT-9's list).

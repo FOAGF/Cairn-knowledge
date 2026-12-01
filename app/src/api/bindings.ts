@@ -1951,7 +1951,12 @@ export type ProposedChange = { op: "create_task"; categoryId: string; title: str
 /**  The due date is removed (`due` is then `None`). */
 clearDue: boolean; 
 /**  Replaces the whole list. */
-labels: string[] | null; description: string | null; links: LinkTo[] } | { op: "comment"; taskId: string; key: string; text: string } | 
+labels: string[] | null; description: string | null; links: LinkTo[]; 
+/**
+ *  The labels and description the change was proposed from, when it replaces them:
+ *  Confirm fails when the task's have changed since (D-100). `None` in older proposals.
+ */
+baseLabels?: string[] | null; baseDescription?: string | null } | { op: "comment"; taskId: string; key: string; text: string } | 
 /**
  *  The page with the change made (`edit-page`), shown as a diff; saved through the page
  *  history (FR-KN-ED-5). Fails on Confirm when the page changed since (`base_updated_at`).

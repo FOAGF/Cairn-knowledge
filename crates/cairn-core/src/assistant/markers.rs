@@ -1,7 +1,8 @@
 //! The `[n]` citation markers of an answer (README "Local checks › ask-answer", FR-LLM-AS-1).
 
 /// The length of a marker's inside when `after` (the text after a `[`) starts one: digits,
-/// optionally more numbers after commas, then `]`. `Some(len)` is the offset of the `]`.
+/// optionally more numbers after commas, then `]`. `Some(len)` is the offset of the `]`. A link
+/// whose text is a number (`[1](https://…)`) is not a marker.
 pub(crate) fn marker_len(after: &str) -> Option<usize> {
     let bytes = after.as_bytes();
     let mut i = 0;
@@ -12,7 +13,7 @@ pub(crate) fn marker_len(after: &str) -> Option<usize> {
                 digits = true;
                 i += 1;
             }
-            Some(b']') if digits => return Some(i),
+            Some(b']') if digits => return (bytes.get(i + 1) != Some(&b'(')).then_some(i),
             Some(b',') if digits => {
                 digits = false;
                 i += 1;
@@ -41,10 +42,16 @@ pub(crate) fn marker_len(after: &str) -> Option<usize> {
 /// - `[1, 2]` becomes `[1] [2]`;
 /// - where a marker disappeared, the spaces before it go when punctuation, a space or the line end
 ///   follows. Only there: unlike `formats.py`, the rest of the text is never touched, so Markdown
-///   indentation survives.
+///   indentation survives;
+/// - code (fenced blocks, inline spans) is left as it is: `items[1]` there is not a citation.
 pub fn read(text: &str, count: usize) -> (String, Vec<u32>) {
-    let mut out = String::with_capacity(text.len());
     let mut cited: Vec<u32> = Vec::new();
+    let out = crate::mentions::map_prose(text, |prose| read_prose(prose, count, &mut cited));
+    (out, cited)
+}
+
+fn read_prose(text: &str, count: usize, cited: &mut Vec<u32>) -> String {
+    let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(open) = rest.find('[') {
         let after = &rest[open + 1..];
@@ -85,7 +92,7 @@ pub fn read(text: &str, count: usize) -> (String, Vec<u32>) {
         }
     }
     out.push_str(rest);
-    (out, cited)
+    out
 }
 
 #[cfg(test)]
@@ -110,6 +117,14 @@ mod tests {
         // Markdown indentation elsewhere is kept.
         let (text, _) = read("- a [3]\n  - nested [1]\n    code  here", 1);
         assert_eq!(text, "- a\n  - nested [1]\n    code  here");
+    }
+
+    #[test]
+    fn code_and_links_are_left_alone() {
+        let s = "Use `buf[0]` [1].\n```\nvalues = [1, 2]\nitems[7]\n```\nSee [1](https://example.com) [1].";
+        assert_eq!(read(s, 1), (s.to_string(), vec![1]));
+        // Out of range in code: kept; in prose: removed.
+        assert_eq!(read("`argv[5]` [5]", 3), ("`argv[5]`".to_string(), vec![]));
     }
 
     #[test]

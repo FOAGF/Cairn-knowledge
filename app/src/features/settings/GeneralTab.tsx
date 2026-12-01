@@ -95,6 +95,13 @@ export function GeneralTab() {
   const update = useUpdateSettings()
   const { data: folder } = useDataFolder()
   const [dialogOpen, setDialogOpen] = useState(false)
+  // Saved when the field is left, as the news topics are: Rust trims the name, which would eat the
+  // space between two names while it is typed.
+  const [name, setName] = useState<string | null>(null)
+  const saveName = () => {
+    if (name !== null && name !== settings.userName) update({ userName: name })
+    setName(null)
+  }
   const t = useT()
   const g = t.settings.general
   return (
@@ -102,7 +109,13 @@ export function GeneralTab() {
       <SectionCard title={g.title} description={g.description}>
         <div className="divide-y">
           <SettingRow label={g.yourName} hint={g.yourNameHint}>
-            <Input className="w-56" value={settings.userName} onChange={(e) => update({ userName: e.target.value })} />
+            <Input
+              className="w-56"
+              value={name ?? settings.userName}
+              onChange={(e) => setName(e.target.value)}
+              onBlur={saveName}
+              onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && saveName()}
+            />
           </SettingRow>
           <SettingRow label={g.theme} hint={g.themeHint}>
             <ToggleGroup type="single" variant="outline" value={settings.theme} onValueChange={(v) => v && update({ theme: v as typeof settings.theme })}>

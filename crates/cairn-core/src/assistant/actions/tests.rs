@@ -191,6 +191,26 @@ fn dates_comments_and_page_changes() {
     );
 }
 
+/// D-100: a change that replaces the labels or the description fails when they changed since it
+/// was proposed; proposed again from the task as it is, it applies.
+#[test]
+fn a_task_edited_since_the_proposal_is_not_overwritten() {
+    let mut e = env();
+    let r = e.read(json!({"changes": [
+        {"op": "update_task", "target": "t2", "labels": ["urgent"], "description": "New text"}
+    ]}));
+    let change = r.changes[0].clone();
+    let id = e.t2.id.clone();
+    tasks::update(&mut e.db, &id, TaskPatch { labels: Some(vec!["mmu".into()]), ..Default::default() }).unwrap();
+    let err = apply(&mut e.db, &change).unwrap_err();
+    assert_eq!(err.kind(), "conflict", "{err}");
+    assert_eq!(tasks::get(e.db.conn(), &id).unwrap().labels, vec!["mmu".to_string()]);
+
+    let r = e.read(json!({"changes": [{"op": "update_task", "target": "t2", "labels": ["mmu", "urgent"]}]}));
+    apply(&mut e.db, &r.changes[0]).unwrap();
+    assert_eq!(tasks::get(e.db.conn(), &id).unwrap().labels.len(), 2);
+}
+
 #[test]
 fn nothing_proposed_keeps_the_question() {
     let e = env();
@@ -240,6 +260,8 @@ fn apply_creates_with_links_and_updates() {
         labels: None,
         description: None,
         links: vec![],
+        base_labels: None,
+        base_description: None,
     };
     let done = apply(&mut e.db, &upd(Some(TaskStatus::Done), None, false)).unwrap();
     assert_eq!(done.0, "Marked AAA-1 as done");

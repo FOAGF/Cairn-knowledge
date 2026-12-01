@@ -58,6 +58,17 @@ export function ReviewScreen() {
   const [resolvedTerms, setResolvedTerms] = useState<Set<string>>(new Set())
   const resolveDiverse = useRef<((a: 'changed' | void) => void) | null>(null)
   const saving = useRef(false)
+  // Leaving the screen stops a rewrite (FR-KN-DV-3) and drops its text: by the time it arrived,
+  // another draft may be pending.
+  const mounted = useRef(true)
+  const rewriteId = useRef<string | null>(null)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      if (rewriteId.current) void cancelJob(rewriteId.current)
+    }
+  }, [])
   // The pending page (features/creation/pending.tsx) is kept in the data folder; its tab opens this screen.
   useEffect(() => {
     if (useAppStore.getState().draft) setDraftPath(REVIEW_PATH)
@@ -130,16 +141,19 @@ export function ReviewScreen() {
     if (!d || !topic) return
     const streamId = newStreamId()
     setRewriting({ topic: topicName, streamId })
+    rewriteId.current = streamId
     setDiverse(null)
     let changed = false
     try {
       const r = await keepOneTopic({ categoryId: d.categoryId, body: d.body, topic: topicName, topics: topic.topics, streamId })
+      if (!mounted.current) return
       patch({ title: r.title, body: r.body, incomplete: r.incomplete })
       changed = true
       toast.success(t.creation.review.keptOneTopic(topicName))
     } catch (e) {
       if (!isCancelled(e)) toast.error(errorMessage(e))
     } finally {
+      rewriteId.current = null
       clearStream(streamId)
       setRewriting(null)
     }
@@ -149,10 +163,10 @@ export function ReviewScreen() {
   }
 
   // FR-KN-DV-2: move a section to its own draft, with the same Source info.
-  function moveToNewPage(heading: string, text: string) {
+  function moveToNewPage(index: number, heading: string, text: string) {
     const extra: PageDraft = { ...draft!, groupId: undefined, title: heading, body: `# ${heading}\n\n${text.replace(/^##\s+.+\n?/, '').trim()}`, tags: [...draft!.tags] }
     setQueue((q) => [...q, extra])
-    patch({ body: removeSection(draft!.body, heading) })
+    patch({ body: removeSection(draft!.body, index) })
     toast.success(t.creation.review.queued(heading))
   }
 
@@ -367,10 +381,10 @@ export function ReviewScreen() {
             <CheckCard icon={Scissors} tint="green" title={t.creation.review.split}>
               <p className="mb-2 text-xs text-muted-foreground">{t.creation.review.splitHint}</p>
               <ul className="space-y-1.5">
-                {sections.map((s) => (
-                  <li key={s.heading} className="flex items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-1.5">
+                {sections.map((s, i) => (
+                  <li key={`${i}:${s.heading}`} className="flex items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-1.5">
                     <span className="truncate text-sm">{s.heading}</span>
-                    <Button size="xs" variant="outline" onClick={() => moveToNewPage(s.heading, s.text)}>{t.creation.review.moveToNewPage}</Button>
+                    <Button size="xs" variant="outline" onClick={() => moveToNewPage(i, s.heading, s.text)}>{t.creation.review.moveToNewPage}</Button>
                   </li>
                 ))}
               </ul>

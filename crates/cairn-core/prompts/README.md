@@ -240,10 +240,11 @@ App-side:
   clicks Save (NG-4). Lines containing `**Conflict:**` can be highlighted.
 - `ask-page`: the reply goes into the M5 draft card (then *Review* and the save checks, which suggest the
   glossary terms: this template does not). `[n]` markers left in the page are removed as in `ask-answer`
-  (the numbers mean nothing outside the chat). When line 1 is not `# title`, the title is the proposal's
+  (the numbers mean nothing outside the chat), outside code and number links (`[1](…)`). When line 1 is not `# title`, the title is the proposal's
   title, else the first heading, else the request's first words.
 - `edit-page`: a reply that does not start with `# ` is a plain chat answer and the page stays as it was
-  (like `revise`). Otherwise: strip markers as above; when line 1 is not the existing title, keep the
+  (like `revise`). Otherwise: strip markers as above, except those the current page already has (its own numbered
+  references, `[1] ISO 9001`); when line 1 is not the existing title, keep the
   existing title (a page change never renames: renaming is a form action); show the line diff against
   the current page and save through the page history on *Confirm* (FR-KN-ED-5). An identical page is shown
   as "No change was made". A reply cut off by the token limit is not offered for saving.
@@ -332,7 +333,8 @@ number per bracket, only existing numbers, only sources used, no source list at 
 
 App-side (`formats.py`, `markers`):
 - `[n]` markers whose `n` is not a source number are removed from the text; `[1, 2]` is split into
-  `[1] [2]`. The surviving markers become links to the items (UI-AS-2).
+  `[1] [2]`. Code (fenced blocks, inline spans) and links whose text is a number (`[1](…)`) are not
+  markers. The surviving markers become links to the items (UI-AS-2).
 - The chips under the answer show only the cited items, in order of first citation; the rest of the
   sources are under a collapsed *N more searched*.
 - An answer with no valid marker is labelled *Not from your notes*. An answer that contains the line

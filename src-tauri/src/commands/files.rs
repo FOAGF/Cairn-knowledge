@@ -1543,20 +1543,8 @@ pub(crate) async fn score_by_meaning(
         .collect())
 }
 
-pub(crate) fn score_by_words(pieces: &[String], query: &str) -> Vec<f32> {
-    let lower = query.to_lowercase();
-    let words: Vec<&str> = lower
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| w.chars().count() > 1)
-        .collect();
-    pieces
-        .iter()
-        .map(|p| {
-            let p = p.to_lowercase();
-            words.iter().filter(|w| p.contains(**w)).count() as f32
-        })
-        .collect()
-}
+/// Without the search model: the query's words, Chinese included (`cairn_core::sources`).
+pub(crate) use cairn_core::sources::score_by_words;
 
 // ---------------------------------------------------------------- the check
 

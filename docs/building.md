@@ -194,7 +194,7 @@ Environment variables the build scripts read:
 
 ### What goes online
 
-Downloads are kept in `build/cache/` (or the tool's own cache), so later runs download nothing; `make clean` keeps them. Python, the model and LiteLLM's wheels are checked against pinned sha256 values (`packaging/pip-pins.sh`, `packaging/model-pins.sh`); the other Python packages are pinned by version.
+Downloads are kept in `build/cache/` (or the tool's own cache), so later runs download nothing; `make clean` keeps them. Python, the model and LiteLLM's wheels are checked against pinned sha256 values (`packaging/python-pins.sh`, `packaging/pip-pins.sh`, `packaging/model-pins.sh`); the other Python packages are pinned by version.
 
 **For Linux** (`make release`):
 

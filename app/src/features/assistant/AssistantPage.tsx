@@ -104,9 +104,10 @@ export default function AssistantPage() {
         // after its file (`sendFile`).
         const title = attached && fileEmpty ? NEW_FILE_TITLE : 'New conversation' // i18n-ignore: stored title, Rust replaces it
         id = (await createConversation({ title, scopeCategoryIds: draftScope, modelId: model.id, effort: effortToSend ?? null })).id
-        // The next new conversation starts from the default model again.
+        // The next new conversation starts from the default model and every category again (FR-LLM-AS-4).
         setDraftModelId(undefined)
         setDraftEffort('unset')
+        setDraftScope([])
         navigate(`/assistant/${id}`)
       }
       const useWeb = web && !!model.webSearch && webAllowed

@@ -231,8 +231,10 @@ export default function TaskDetailPage() {
 
   const category = categories.find((p) => p.id === task.categoryId)
 
+  // Keyed by the task: the route keeps this page when only the key changes (a link, a #mention), and
+  // a half-edited description or comment must start fresh, never carry over to the other task.
   return (
-    <div>
+    <div key={task.id}>
       {back}
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1">

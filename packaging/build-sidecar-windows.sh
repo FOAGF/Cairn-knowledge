@@ -33,12 +33,12 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 
-# ---- pins: bump all of them together (and the Linux ones in build-sidecar.sh); check the sha256 by hand
-TAG=20261009
-PY=3.12.15
-FILE="cpython-${PY}+${TAG}-x86_64-pc-windows-msvc-install_only_stripped.tar.gz"
-SHA256=11ed9f8a6ac64fb1b5a55e40e305a6744a3f77a70863c8f8197a6e4349abc64a   # from the release's SHA256SUMS
-URL="https://github.com/astral-sh/python-build-standalone/releases/download/${TAG}/${FILE//+/%2B}"
+# ---- pins: in python-pins.sh, shared with the Linux build
+# shellcheck source=packaging/python-pins.sh
+. "$HERE/python-pins.sh"
+FILE="$PBS_FILE_WINDOWS"
+SHA256="$PBS_SHA256_WINDOWS"
+URL="$PBS_URL/${FILE//+/%2B}"
 
 CACHE="$REPO/build/cache"
 OUT="$REPO/build/stage/windows/sidecar"
@@ -61,14 +61,14 @@ usable_python() {
     [ -n "$1" ] && [ -x "$1" ] && "$1" -I -c 'import sys; sys.exit(0 if sys.version_info[:2]==(3,12) else 1)' 2>/dev/null \
         && "$1" -I -m pip --version >/dev/null 2>&1
 }
-# The Linux python-build-standalone of build-sidecar.sh (same tag and version, its sha256 pin read from
-# there), unpacked once into build/stage/host-python. Logs go to stderr: stdout is the path.
+# The Linux python-build-standalone of build-sidecar.sh (its pins in python-pins.sh), unpacked once into
+# build/stage/host-python. Logs go to stderr: stdout is the path.
 host_pbs() {
     local file sha url tarball dir="$REPO/build/stage/host-python"
     if usable_python "$dir/python/bin/python3"; then echo "$dir/python/bin/python3"; return; fi
-    file="cpython-${PY}+${TAG}-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
-    sha="$(sed -n 's/^SHA256=//p' "$HERE/build-sidecar.sh")"
-    url="https://github.com/astral-sh/python-build-standalone/releases/download/${TAG}/${file//+/%2B}"
+    file="$PBS_FILE_LINUX"
+    sha="$PBS_SHA256_LINUX"
+    url="$PBS_URL/${file//+/%2B}"
     tarball="$CACHE/$file"
     mkdir -p "$CACHE"
     if [ ! -f "$tarball" ] || [ "$(sha256sum "$tarball" | cut -d' ' -f1)" != "$sha" ]; then
@@ -76,7 +76,7 @@ host_pbs() {
         curl -fL --retry 3 -o "$tarball.part" "$url" >&2
         mv "$tarball.part" "$tarball"
     fi
-    [ "$(sha256sum "$tarball" | cut -d' ' -f1)" = "$sha" ] || { log "$tarball does not match the sha256 pinned in build-sidecar.sh" >&2; rm -f "$tarball"; return 1; }
+    [ "$(sha256sum "$tarball" | cut -d' ' -f1)" = "$sha" ] || { log "$tarball does not match the sha256 pinned in python-pins.sh" >&2; rm -f "$tarball"; return 1; }
     rm -rf "$dir"
     mkdir -p "$dir"
     tar -xzf "$tarball" -C "$dir"
@@ -145,13 +145,14 @@ cp "$REPO"/sidecar/cairn_sidecar/*.py "$SP/cairn_sidecar/"
 log "installed: $(du -sh "$SP" | cut -f1) in site-packages"
 
 # Dependencies that apply on Windows but are not in the lock (it was made on Linux), e.g. colorama.
-"$HOSTPY" -I - "$LOCK" "$WHEELS" <<'PY'
+"$HOSTPY" -I - "$LOCK" "$WHEELS" "$PBS_PY" <<'PY'
 import email, glob, re, sys, zipfile
 from pip._vendor.packaging.requirements import Requirement
 norm = lambda n: re.sub(r"[-_.]+", "-", n).lower()
 lock = {norm(l.split("==")[0]) for l in open(sys.argv[1]) if "==" in l and not l.startswith("#")}
 env = {"sys_platform": "win32", "platform_system": "Windows", "os_name": "nt", "platform_machine": "AMD64",
-       "python_version": "3.12", "python_full_version": "3.12.15", "implementation_name": "cpython",
+       "python_version": ".".join(sys.argv[3].split(".")[:2]), "python_full_version": sys.argv[3],
+       "implementation_name": "cpython",
        "platform_python_implementation": "CPython", "extra": ""}
 # Known and harmless: tqdm and click only use colorama when it is importable.
 optional = {"colorama"}

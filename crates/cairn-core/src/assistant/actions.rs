@@ -306,6 +306,8 @@ pub fn read(
                     task_type,
                     due,
                     clear_due,
+                    base_labels: new_labels.is_some().then(|| t.labels.clone()),
+                    base_description: description.is_some().then(|| t.description.clone()),
                     labels: new_labels,
                     description,
                     links,
@@ -428,8 +430,22 @@ pub fn apply(db: &mut Db, change: &ProposedChange) -> Result<(String, Option<Str
             labels,
             description,
             links,
+            base_labels,
+            base_description,
             ..
         } => {
+            // D-100: the new labels or description replace the whole list or text, so an edit
+            // made since the proposal would be lost.
+            let now = tasks::get(db.conn(), task_id)?;
+            let labels_moved = base_labels.as_ref().is_some_and(|b| !same_set(b, &now.labels));
+            let text_moved = base_description
+                .as_ref()
+                .is_some_and(|b| b.trim() != now.description.trim());
+            if labels_moved || text_moved {
+                return Err(CoreError::Conflict(format!(
+                    "{key} changed since this was proposed. Ask again."
+                )));
+            }
             let others = task_type.is_some()
                 || due.is_some()
                 || *clear_due

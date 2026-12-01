@@ -12,7 +12,7 @@ import { rebuildSearchIndex, useIndexProgress, useSidecarStatus } from '@/api/se
 import { toastError } from '@/api/client'
 import { useSearchModelStatus } from '@/api/searchModel'
 import { useT } from '@/i18n'
-import { SettingRow } from './parts'
+import { NumberSetting, SettingRow } from './parts'
 
 /** Settings › Search: the search worker and its idle timeout, the minimum relevance, and how far the index is (FR-RAG-IX-5, UI-SET-3). The search model itself is in Models & defaults (D-91). */
 export function SearchTab() {
@@ -22,9 +22,11 @@ export function SearchTab() {
   const sidecars = useSidecarStatus()
   const [rebuilding, setRebuilding] = useState(false)
   const s = useT().settings.search
-  // Typed as text, so "0." and "" can be typed; only a value between 0 and 1 is saved.
+  // Typed as text, so "0." and "" can be typed; only a value between 0 and 1 (both left out, as
+  // Rust checks it) is saved.
   const [relevance, setRelevance] = useState<string | null>(null)
-  const relevanceOk = relevance === null || (relevance !== '' && Number(relevance) >= 0 && Number(relevance) <= 1)
+  const inRange = (v: number) => v > 0 && v < 1
+  const relevanceOk = relevance === null || (relevance !== '' && inRange(Number(relevance)))
 
   // FR-RAG-IX-2: re-cut the pieces; then the indexer embeds only the ones that changed.
   const rebuild = () => {
@@ -59,7 +61,7 @@ export function SearchTab() {
             </SettingRow>
           )}
           <SettingRow label={s.idle} hint={s.idleHint}>
-            <Input type="number" min={1} className="w-24" value={settings.embeddingIdleTimeoutMin} onChange={(e) => update({ embeddingIdleTimeoutMin: Math.max(1, Number(e.target.value) || 5) })} />
+            <NumberSetting label={s.idle} value={settings.embeddingIdleTimeoutMin} min={1} max={10000} onSave={(n) => update({ embeddingIdleTimeoutMin: n })} />
             <span className="text-sm text-muted-foreground">{s.minutes}</span>
           </SettingRow>
         </div>
@@ -70,8 +72,8 @@ export function SearchTab() {
         <SettingRow label={s.relevance} hint={s.relevanceHint}>
           <Input
             type="number"
-            min={0}
-            max={1}
+            min={0.05}
+            max={0.95}
             step={0.05}
             className="w-24"
             aria-label={s.relevance}
@@ -80,7 +82,7 @@ export function SearchTab() {
             onChange={(e) => {
               setRelevance(e.target.value)
               const v = Number(e.target.value)
-              if (e.target.value !== '' && v >= 0 && v <= 1) update({ assistantMinRelevance: v })
+              if (e.target.value !== '' && inRange(v)) update({ assistantMinRelevance: v })
             }}
             onBlur={() => setRelevance(null)}
           />

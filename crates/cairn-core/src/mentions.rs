@@ -392,6 +392,27 @@ pub fn backlinks(conn: &Connection, target: MentionTarget, id: &str) -> Result<V
     Ok(out)
 }
 
+/// Indexes again every page, task and comment whose text mentions page `id`: a page whose file came
+/// back (FR-KN-EXT-16) lost these rows when it was buried, and [`index_source`] skips a target that
+/// doesn't exist.
+pub(crate) fn reindex_mentions_of_page(conn: &Connection, id: &str) -> Result<()> {
+    let needle = format!("page:{id}");
+    for (source, sql) in [
+        (MentionSource::Page, "SELECT id, body FROM pages WHERE instr(body, ?1) > 0"),
+        (MentionSource::Task, "SELECT id, description FROM tasks WHERE instr(description, ?1) > 0"),
+        (MentionSource::Comment, "SELECT id, text FROM task_comments WHERE instr(text, ?1) > 0"),
+    ] {
+        let rows = conn
+            .prepare(sql)?
+            .query_map([&needle], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        for (source_id, text) in rows {
+            index_source(conn, source, &source_id, &text)?;
+        }
+    }
+    Ok(())
+}
+
 /// Rebuilds the whole index from all pages, task descriptions and comments (after import, dev seed).
 pub fn rebuild(conn: &Connection) -> Result<()> {
     conn.execute("DELETE FROM mentions", [])?;

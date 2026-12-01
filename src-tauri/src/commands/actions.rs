@@ -78,9 +78,9 @@ fn page_of(text: &str, title: &str, request: &str) -> (String, String) {
 }
 
 /// `edit-page`'s reply as the page body, with the existing title kept (a page change never
-/// renames, README "Pages" › `edit-page`).
-fn edited_body(text: &str, title: &str) -> String {
-    let cleaned = formats::strip_markers(text);
+/// renames, README "Pages" › `edit-page`). Markers the page `old` already had are its own.
+fn edited_body(text: &str, title: &str, old: &str) -> String {
+    let cleaned = formats::strip_markers_except(text, old);
     let body = replies::strip_fence(&cleaned).trim().to_string();
     let first = body.lines().next().unwrap_or("");
     if first.strip_prefix("# ").map(str::trim) == Some(title) {
@@ -251,7 +251,7 @@ pub(crate) async fn run(
             ));
             continue;
         }
-        let new_body = edited_body(&edited.text, &page.title);
+        let new_body = edited_body(&edited.text, &page.title, &page.body);
         if same_page(&new_body, &page.body) {
             extra.push(format!("No change was made to “{}”.", page.title));
             continue;

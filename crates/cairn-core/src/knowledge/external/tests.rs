@@ -1015,9 +1015,22 @@ fn files_that_come_back_get_their_data_again() {
     let page = e.page_at("Operations/Hoses/Hose guide.markdown");
     let hoses = e.group("Operations/Hoses");
     update_group(&mut e.db, &hoses.id, GroupPatch { description: Some("Hydraulics".into()), ..Default::default() }).unwrap();
-    let task = tasks::create(&mut e.db, NewTask { category_id: page.category_id.clone(), title: "Hoses".into(), ..Default::default() }).unwrap();
+    let task = tasks::create(
+        &mut e.db,
+        NewTask {
+            category_id: page.category_id.clone(),
+            title: "Hoses".into(),
+            description: Some(format!("See [the guide](page:{})", page.id)),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     link_task_page(&mut e.db, &task.id, &page.id).unwrap();
     set_check_status(&mut e.db, &page.id, CheckStatus::NotChecked).unwrap();
+    crate::drafts::save(e.db.conn(), "page", &page.id, "unsaved edits").unwrap();
+    let page_id = page.id.clone();
+    let mentioned_in = |c: &rusqlite::Connection| crate::mentions::backlinks(c, crate::knowledge::MentionTarget::Page, &page_id).unwrap().len();
+    assert_eq!(mentioned_in(e.db.conn()), 1);
     let before_versions = versions(e.db.conn(), &page.id).unwrap().len();
     assert!(before_versions >= 1);
 
@@ -1041,6 +1054,9 @@ fn files_that_come_back_get_their_data_again() {
     let group = e.group("Operations/Hoses");
     assert_eq!((group.id.as_str(), group.description.as_str()), (hoses.id.as_str(), "Hydraulics"));
     assert_eq!(e.count("SELECT COUNT(*) FROM removed_pages") + e.count("SELECT COUNT(*) FROM removed_groups"), 0);
+    // FR-KN-ED-10: its unsaved edits wait for it, and the task's mention of it is back.
+    assert_eq!(crate::drafts::get(e.db.conn(), "page", &page.id).unwrap().unwrap().content, "unsaved edits");
+    assert_eq!(mentioned_in(e.db.conn()), 1);
 
     // Removed in one pass, back elsewhere in a later one: found by its text.
     let text = std::fs::read(e.file("Learning/Rust ownership.md")).unwrap();
@@ -1051,16 +1067,52 @@ fn files_that_come_back_get_their_data_again() {
     e.scan();
     assert_eq!(e.page_at("Operations/Rust notes.md").id, rust.id);
 
-    // Kept 30 days only.
+    // Kept 30 days only, with the draft it kept.
+    crate::drafts::save(e.db.conn(), "page", &rust.id, "unsaved").unwrap();
     std::fs::remove_file(e.file("Operations/Rust notes.md")).unwrap();
     e.scan();
     e.db.conn().execute("UPDATE removed_pages SET removed_at = '2020-01-01T00:00:00.000Z'", []).unwrap();
     e.write("Learning/unrelated.md", "x\n");
     e.scan();
     assert_eq!(e.count("SELECT COUNT(*) FROM removed_pages"), 0);
+    assert!(crate::drafts::get(e.db.conn(), "page", &rust.id).unwrap().is_none());
     std::fs::write(e.file("Operations/Rust notes.md"), &text).unwrap();
     e.scan();
     assert_ne!(e.page_at("Operations/Rust notes.md").id, rust.id);
+}
+
+/// A sub-folder that can't be read (`lost+found`, `System Volume Information`, no permission)
+/// never stops a scan: its indexed pages stay as they were, and the summary names it.
+#[cfg(unix)]
+#[test]
+fn an_unreadable_folder_is_left_as_it_was() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &std::path::Path, m: u32| std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+    let mut e = sample();
+    let page = e.page_at("Operations/Hoses/Hose guide.markdown");
+    let pages = e.count("SELECT COUNT(*) FROM pages");
+    let hoses = e.file("Operations/Hoses");
+    let lost = e.root().join("lost+found");
+    std::fs::create_dir_all(&lost).unwrap();
+    mode(&hoses, 0o000);
+    mode(&lost, 0o000);
+    if std::fs::read_dir(&hoses).is_ok() {
+        mode(&hoses, 0o755);
+        mode(&lost, 0o755);
+        return; // running as root: permissions stop nothing
+    }
+    let s = e.scan();
+    mode(&hoses, 0o755);
+    mode(&lost, 0o755);
+    assert_eq!((s.removed, s.groups_removed), (0, 0), "{s:?}");
+    assert_eq!(e.count("SELECT COUNT(*) FROM pages"), pages);
+    assert_eq!(e.page_at("Operations/Hoses/Hose guide.markdown").id, page.id);
+    // Only the folder whose pages were kept is reported, not an empty one like lost+found.
+    let named: Vec<&str> = s.skipped.iter().map(|k| k.path.as_str()).collect();
+    assert!(named.contains(&"Operations/Hoses") && !named.contains(&"lost+found"), "{named:?}");
+    // Readable again: nothing to change.
+    let s = e.scan();
+    assert!(!s.changed_anything(), "{s:?}");
 }
 
 /// A folder with no Markdown at all while the index has pages is unreachable (a drive not

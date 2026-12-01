@@ -1,10 +1,11 @@
 // Left panel: search + filters + Category → Group → Page tree (FR-KN-UI-1, FR-KN-UI-2). *Select*
 // adds checkboxes for changing many pages at once (FR-KN-UI-3): a category, group or "Ungrouped"
 // ticks the pages shown under it. In external mode groups hold groups (FR-KN-EXT-2): the tree
-// nests them, and a group's tick covers the groups inside it.
-import { Check, CheckSquare, ChevronDown, ChevronRight, FileText, FolderInput, FolderOpen, FolderPlus, MoreHorizontal, Pencil, Search, Trash2 } from 'lucide-react'
+// nests them, and a group's tick covers the groups inside it. *New page* on a category or a group
+// starts a draft written by hand there, which the tree shows in its place (FR-KN-ED-15).
+import { Check, CheckSquare, ChevronDown, ChevronRight, FilePenLine, FilePlus2, FileText, FolderInput, FolderOpen, FolderPlus, MoreHorizontal, Pencil, Search, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { CategoryDot } from '@/components/shared/tint'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -14,8 +15,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Snippet } from '@/components/shared/Snippet'
 import { useGroups, usePageTags, type Group, type PageSummary } from '@/api/knowledge'
 import { useIsExternal } from '@/api/storage'
+import { isTreeDraft, startDraft } from '@/features/creation/pending'
 import { useT } from '@/i18n'
+import { useSettled } from '@/lib/useSettled'
 import { cn } from '@/lib/utils'
+import { useAppStore } from '@/store'
+import { DRAFT_PATH } from '@/store/creation'
+import { DraftBadge } from './DraftView'
 import type { GroupDialogState } from './GroupDialogs'
 import { childGroups, groupAndInside } from './groupTree'
 import type { PageFilters } from './utils'
@@ -74,6 +80,31 @@ function PageRow({ page, active, search, snippet, selection }: { page: PageSumma
   )
 }
 
+/** The draft written by hand, in its place (FR-KN-ED-15): opens its editor. Not counted, not ticked. */
+function DraftRow({ search }: { search: string }) {
+  // The title follows once typing pauses: a change here while typing makes WebKitGTK repaint the
+  // whole window (see `followHeight` in MarkdownEditor.tsx).
+  const title = useSettled(
+    useAppStore((s) => (isTreeDraft(s) ? s.draft!.title.trim() : '')),
+    400,
+  )
+  const active = useLocation().pathname === DRAFT_PATH
+  const d = useT().knowledge.draft
+  return (
+    <Link
+      to={DRAFT_PATH + search}
+      className={cn(
+        'flex w-full items-center gap-2 rounded-lg py-1.5 pr-2 pl-2 text-left text-sm transition-colors hover:bg-muted',
+        active && 'bg-accent font-medium text-accent-foreground hover:bg-accent',
+      )}
+    >
+      <FilePenLine className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className={cn('min-w-0 flex-1 truncate', !title && 'text-muted-foreground italic')}>{title || d.untitled}</span>
+      <DraftBadge className="px-1.5 py-0 text-[11px]" />
+    </Link>
+  )
+}
+
 export function KnowledgeTree({
   filters,
   setFilters,
@@ -103,6 +134,10 @@ export function KnowledgeTree({
   const allTags = usePageTags()
   const external = useIsExternal()
   const { search } = useLocation()
+  const navigate = useNavigate()
+  // Where the draft written by hand sits, if there is one (FR-KN-ED-15).
+  const draftCategory = useAppStore((s) => (isTreeDraft(s) ? s.draft!.categoryId : null))
+  const draftGroup = useAppStore((s) => (isTreeDraft(s) ? (s.draft!.groupId ?? null) : null))
   const k = useT().knowledge
   const tr = k.tree
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
@@ -186,6 +221,7 @@ export function KnowledgeTree({
           if (filtering && projPages.length === 0) return null
           const open = !collapsed.has(category.id)
           const ungrouped = projPages.filter((p) => !p.groupId || !projGroups.some((g) => g.id === p.groupId))
+          const draftUngrouped = draftCategory === category.id && !(draftGroup && projGroups.some((g) => g.id === draftGroup))
           return (
             <div key={category.id}>
               <div className="group/p flex items-center gap-1">
@@ -196,6 +232,9 @@ export function KnowledgeTree({
                   <span className="truncate">{category.name}</span>
                   <span className="ml-auto text-xs font-normal text-muted-foreground">{projPages.length}</span>
                 </button>
+                <Button variant="ghost" size="icon-sm" title={tr.newPage} aria-label={tr.newPageIn(category.name)} onClick={() => void startDraft(category.id, undefined, navigate, search)}>
+                  <FilePlus2 />
+                </Button>
                 <Button variant="ghost" size="icon-sm" title={k.newGroup} aria-label={tr.newGroupIn(category.name)} onClick={() => setDialog({ kind: 'new', categoryId: category.id })}>
                   <FolderPlus />
                 </Button>
@@ -205,12 +244,13 @@ export function KnowledgeTree({
                   {childGroups(projGroups, null).map((g) => (
                     <GroupNode key={g.id} group={g} groups={projGroups} snippets={snippets} pages={projPages} hideEmpty={filtering} collapsed={collapsed} toggle={toggle} activeId={activeId} search={search} setDialog={setDialog} selection={sel} external={external} />
                   ))}
-                  {ungrouped.length > 0 && (
+                  {(ungrouped.length > 0 || draftUngrouped) && (
                     <div className="mt-1">
                       <div className="flex items-center">
                         {sel && <TickMany ids={ungrouped.map((p) => p.id)} selection={sel} label={tr.selectUngroupedOf(category.name)} />}
                         <p className="px-2 py-1 text-xs font-medium text-muted-foreground">{k.ungrouped}</p>
                       </div>
+                      {draftUngrouped && <DraftRow search={search} />}
                       {ungrouped.map((p) => (
                         <PageRow key={p.id} page={p} active={p.id === activeId} search={search} snippet={snippets.get(p.id)} selection={sel} />
                       ))}
@@ -258,6 +298,8 @@ function GroupNode({
 }) {
   const k = useT().knowledge
   const tr = k.tree
+  const navigate = useNavigate()
+  const draftHere = useAppStore((s) => isTreeDraft(s) && s.draft!.categoryId === group.categoryId && s.draft!.groupId === group.id)
   const inner = childGroups(groups, group.id)
   const own = pages.filter((p) => p.groupId === group.id)
   // The pages in it, at any depth: what its tick and its count cover.
@@ -274,6 +316,16 @@ function GroupNode({
           <span className="truncate">{group.name}</span>
           <span className="ml-auto text-xs font-normal text-muted-foreground">{inside.length}</span>
         </button>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="opacity-0 group-hover/g:opacity-100 focus-visible:opacity-100"
+          title={tr.newPage}
+          aria-label={tr.newPageIn(group.name)}
+          onClick={() => void startDraft(group.categoryId, group.id, navigate, search)}
+        >
+          <FilePlus2 />
+        </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon-xs" className="opacity-0 group-hover/g:opacity-100 data-[state=open]:opacity-100" aria-label={tr.actionsFor(group.name)}>
@@ -305,10 +357,11 @@ function GroupNode({
           {inner.map((g) => (
             <GroupNode key={g.id} group={g} groups={groups} pages={pages} snippets={snippets} hideEmpty={hideEmpty} collapsed={collapsed} toggle={toggle} activeId={activeId} search={search} setDialog={setDialog} selection={selection} external={external} />
           ))}
+          {draftHere && <DraftRow search={search} />}
           {own.map((p) => (
             <PageRow key={p.id} page={p} active={p.id === activeId} search={search} snippet={snippets.get(p.id)} selection={selection} />
           ))}
-          {own.length === 0 && inner.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">{tr.emptyGroup}</p>}
+          {own.length === 0 && inner.length === 0 && !draftHere && <p className="px-2 py-1 text-xs text-muted-foreground">{tr.emptyGroup}</p>}
         </div>
       )}
     </div>

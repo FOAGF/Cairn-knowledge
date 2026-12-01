@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea'
 import type { Category, TintColor } from '@/lib/types'
 import { type PageSummary, useCreateGroup, useGroups, usePageList, useUpdateGroup } from '@/api/knowledge'
 import { useIsExternal } from '@/api/storage'
+import { startDraft } from '@/features/creation/pending'
 import { groupPath } from '@/features/knowledge/groupTree'
 import { useT } from '@/i18n'
 
@@ -199,7 +200,8 @@ export function CategoryKnowledgeSection({ category }: { category: Category }) {
           <Button variant="outline" size="sm" onClick={() => navigate('/assistant?attach=1')}>
             <Upload /> {k.fromFile}
           </Button>
-          <Button size="sm" onClick={() => navigate('/knowledge/new')}>
+          {/* FR-KN-ED-15: a draft written by hand, ungrouped in this category. */}
+          <Button size="sm" onClick={() => void startDraft(category.id, undefined, navigate)}>
             <FilePlus2 /> {t.common.newPage}
           </Button>
         </div>

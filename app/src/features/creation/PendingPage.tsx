@@ -1,7 +1,7 @@
 // The pending page's tab in the top bar and the question before it is replaced (UI-KN-6a); the
 // pending page itself is kept by pending.ts.
 import { FilePenLine } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { isApiError } from '@/api/client'
@@ -12,11 +12,16 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
 import { getT, useT } from '@/i18n'
-import { dropPageEdit, type PageEdit, pendingPath, releasePageEdit, useOnPendingPage } from './pending'
+import { dropPageEdit, isTreeDraft, type PageEdit, pendingPath, releasePageEdit, useOnPendingPage } from './pending'
 
-/** The question before the pending page is replaced. Mounted once in the app shell. */
+/**
+ * The question before the pending page is replaced. Mounted once in the app shell. Keeping the page is
+ * the highlighted button and has the focus; discarding it is a plain text button, so a slip of the
+ * mouse or Enter never discards (D-98).
+ */
 export function PendingPageDialog() {
   const ask = useAppStore((s) => s.pendingAsk)
+  const keep = useRef<HTMLButtonElement>(null)
   const t = useT()
   // A saved page's changes are "them"; a new page is "it".
   const edit = !!ask?.edit
@@ -24,16 +29,24 @@ export function PendingPageDialog() {
   const next = ask?.next === 'edit' ? 'edit' : 'new'
   return (
     <Dialog open={!!ask} onOpenChange={(o) => !o && ask?.resolve(null)}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        className="sm:max-w-md"
+        onOpenAutoFocus={(e) => {
+          e.preventDefault()
+          keep.current?.focus()
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t.creation.pending.dialogTitle}</DialogTitle>
           <DialogDescription>{t.creation.pending.description(title, edit, next)}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button variant="outline" onClick={() => ask?.resolve('replace')}>
+          <Button variant="ghost" className="text-muted-foreground" onClick={() => ask?.resolve('replace')}>
             {t.creation.pending.discardAnd(edit, next)}
           </Button>
-          <Button onClick={() => ask?.resolve('continue')}>{edit ? t.creation.pending.continueEditing : t.creation.pending.continueIt}</Button>
+          <Button ref={keep} onClick={() => ask?.resolve('continue')}>
+            {edit ? t.creation.pending.continueEditing : t.creation.pending.continueIt}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -60,9 +73,11 @@ export function PendingPageTab() {
   const waiting = useAppStore((s) => s.draftQueue.length)
   const path = useAppStore(pendingPath)
   const active = useOnPendingPage()
+  // A draft written by hand has no tab: the tree shows it (FR-KN-ED-15).
+  const treeDraft = useAppStore((s) => isTreeDraft(s))
   const t = useT()
   useDropWhenDeleted(pageEdit)
-  if (!path) return null
+  if (!path || treeDraft) return null
   const title = draft ? draft.title.trim() || t.creation.pending.tabNew : pageEdit?.title.trim() || t.creation.pending.untitled
   return (
     <Tooltip>

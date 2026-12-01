@@ -38,6 +38,8 @@ export interface PageDraft {
 
 /** The screen of the pending page: the review, or the merge screen it went on to. */
 export const REVIEW_PATH = '/knowledge/new?draft=1'
+/** The editor of a draft written by hand (FR-KN-ED-15): shown in the tree, not as a tab. */
+export const DRAFT_PATH = '/knowledge/draft'
 
 export interface CreationSlice {
   draft: PageDraft | null

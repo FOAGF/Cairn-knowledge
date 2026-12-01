@@ -55,6 +55,8 @@ export const knowledge: Messages['knowledge'] = {
     newGroupInside: '在其中新建分组',
     moveTo: '移动到…',
     emptyGroup: '空分组',
+    newPage: '新建页面',
+    newPageIn: (place) => `在“${place}”中新建页面`,
   },
   groupDialog: {
     externalHint: '分组是分类文件夹中的一个文件夹，其中还可以包含分组。',
@@ -199,6 +201,19 @@ export const knowledge: Messages['knowledge'] = {
     sameText: '两者的正文相同；只有文件的其他信息（标签、来源）可能不同。',
     backToEditing: '返回编辑',
     saving: '正在保存…',
+  },
+  draft: {
+    label: '草稿',
+    untitled: '无标题页面',
+    hint: '输入时自动保留。点“保存”后存为页面，标记为未检查：随时可以在页面上运行检查。',
+    discard: '放弃草稿',
+    discardTitle: '放弃这个草稿？',
+    discardDescription: (title) => `“${title}”及其中写下的全部内容都会消失。`,
+    needTitle: '请先填写页面标题。',
+    saved: (title) => `已保存“${title}”`,
+    savedHint: '它被标记为未检查：随时可以在页面上运行检查。',
+    noDraft: '这里没有草稿',
+    noDraftHint: '在左侧树中，点分类或分组旁的“新建页面”即可开始。',
   },
   tagInput: {
     placeholder: '添加标签…',

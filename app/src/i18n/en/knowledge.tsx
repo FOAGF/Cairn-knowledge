@@ -60,6 +60,9 @@ export const knowledge = {
     newGroupInside: 'New group inside',
     moveTo: 'Move to…',
     emptyGroup: 'Empty group',
+    /** FR-KN-ED-15: start a page written by hand here. */
+    newPage: 'New page',
+    newPageIn: (place: string) => `New page in ${place}`,
   },
   groupDialog: {
     externalHint: 'A group is a folder in the category’s folder, and can hold groups of its own.',
@@ -216,6 +219,20 @@ export const knowledge = {
     sameText: 'The text is the same in both; only the file’s other details (tags, source) may differ.',
     backToEditing: 'Back to editing',
     saving: 'Saving…',
+  },
+  /** A new page written by hand, before its first save (FR-KN-ED-15). */
+  draft: {
+    label: 'Draft',
+    untitled: 'Untitled page',
+    hint: 'Kept as you type. Save adds it to Knowledge, marked not checked: run the checks from the page whenever you like.',
+    discard: 'Discard draft',
+    discardTitle: 'Discard this draft?',
+    discardDescription: (title: string) => `“${title}” and everything written in it will be gone.`,
+    needTitle: 'Give the page a title first.',
+    saved: (title: string) => `Saved “${title}”`,
+    savedHint: 'It’s marked not checked: run the checks from the page whenever you like.',
+    noDraft: 'There’s no draft here',
+    noDraftHint: 'Start one with New page next to a category or a group in the tree.',
   },
   tagInput: {
     placeholder: 'Add tag…',

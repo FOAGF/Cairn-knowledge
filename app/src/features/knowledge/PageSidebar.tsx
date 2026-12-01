@@ -35,7 +35,7 @@ import { ALL_TASKS, useTaskList } from '@/api/tasks'
 const NONE = '__none'
 const NEW_GROUP = '__new'
 
-function Prop({ label, children }: { label: string; children: React.ReactNode }) {
+export function Prop({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
       <p className="text-xs font-medium text-muted-foreground">{label}</p>

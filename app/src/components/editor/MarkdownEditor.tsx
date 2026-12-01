@@ -1,5 +1,6 @@
 // Shared Markdown editor (CodeMirror 6): styled Markdown source (FR-KN-ED-2, D-62; sourceStyle.ts).
 // Tasks, comments and the creation flow use it too, through MarkdownField (Edit | Preview).
+// Tab and Shift+Tab indent and nest list items (FR-KN-ED-14, tabKeys.ts).
 import { autocompletion } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap, isolateHistory } from '@codemirror/commands'
 import { markdown } from '@codemirror/lang-markdown'
@@ -22,6 +23,7 @@ import { glossaryMarks } from './glossaryMarks'
 import { harperLint, relint } from './harperLint'
 import { mentionSources } from './mentionComplete'
 import { sourceStyle } from './sourceStyle'
+import { tabKeymap } from './tabKeys'
 
 export interface MarkdownEditorProps {
   value: string
@@ -271,7 +273,7 @@ export function MarkdownEditor({
         extensions: [
           history(),
           drawSelection(),
-          keymap.of([...defaultKeymap, ...historyKeymap]),
+          keymap.of([...tabKeymap, ...defaultKeymap, ...historyKeymap]),
           markdown(),
           syntaxHighlighting(highlight),
           EditorView.lineWrapping,

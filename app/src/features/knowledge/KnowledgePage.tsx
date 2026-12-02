@@ -1,5 +1,5 @@
 // Knowledge screens: tree + overview + page view (docs/requirements.md §5).
-// Serves both /knowledge and /knowledge/:pageId.
+// Serves /knowledge, /knowledge/:pageId and /knowledge/draft (a draft written by hand, FR-KN-ED-15).
 import { BookOpen, ChevronDown, FileDown, FilePlus2, FileUp, FolderInput, FolderOutput, ScanSearch } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
@@ -17,14 +17,14 @@ import { KnowledgeOverview } from './KnowledgeOverview'
 import { KnowledgeTree, type PageSelection } from './KnowledgeTree'
 import { PageBulkBar } from './PageBulkBar'
 import { ExportFolderDialog, ImportFolderDialog } from './MarkdownFolderDialogs'
-import { SuggestGroupsDialog } from './SuggestGroupsDialog'
+import { DraftView } from './DraftView'
 import { PageView } from './PageView'
 import { toPageFilter, type PageFilters } from './utils'
 import { cn } from '@/lib/utils'
 
 const NOT_CHECKED: PageFilter = { checkStatus: 'not_checked' }
 
-export default function KnowledgePage() {
+export default function KnowledgePage({ draft }: { draft?: boolean }) {
   const { pageId } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
   const { mutate: createGroup } = useCreateGroup()
@@ -159,13 +159,12 @@ export default function KnowledgePage() {
           setSelecting={setSelecting}
           selection={selection}
         />
-        <div className="min-w-0">{pageId ? <PageView key={pageId} pageId={pageId} /> : <KnowledgeOverview pages={visible} />}</div>
+        <div className="min-w-0">{draft ? <DraftView /> : pageId ? <PageView key={pageId} pageId={pageId} /> : <KnowledgeOverview pages={visible} />}</div>
       </div>
 
       {ticked.length > 0 && <PageBulkBar pages={ticked} onClear={() => setSelected(new Set())} />}
       <ImportFolderDialog open={folderDialog === 'import'} onClose={() => setFolderDialog(null)} defaultCategoryId={categoryId || undefined} />
       <ExportFolderDialog open={folderDialog === 'export'} onClose={() => setFolderDialog(null)} />
-      {dialog?.kind === 'suggest' && <SuggestGroupsDialog key={dialog.categoryId} categoryId={dialog.categoryId} onClose={() => setDialog(null)} />}
       <GroupNameDialog
         open={dialog?.kind === 'new'}
         title={newParent ? k.screen.newGroupIn(newParent.name) : k.newGroup}

@@ -25,6 +25,8 @@ const router = createBrowserRouter([
       { path: '/knowledge/merge/:targetPageId', element: <MergePage /> },
       // The glossary moved to its own tab; the old address (before :pageId) still leads there.
       { path: '/knowledge/glossary', element: <Navigate to="/glossary" replace /> },
+      // A draft written by hand (FR-KN-ED-15); page ids are UUIDs, so none is "draft".
+      { path: '/knowledge/draft', element: <KnowledgePage draft /> },
       { path: '/knowledge/:pageId', element: <KnowledgePage /> },
       { path: '/categories', element: <CategoriesPage /> },
       { path: '/glossary', element: <GlossaryPage /> },

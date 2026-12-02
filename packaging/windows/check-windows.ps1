@@ -88,7 +88,7 @@ Write-Host '--- the Cairn folder'
 Add-Result 'INFO' ("folder: $Here")
 $haveExe = Test-Path -LiteralPath $Exe
 $haveDataBefore = Test-Path -LiteralPath (Join-Path $Here 'data')
-# A lite zip has no models folder: search by meaning needs the model, which Settings > Search adds (NFR-INS-1b, D-82).
+# A lite zip has no models folder: search by meaning needs the model, which Settings > Models & defaults adds (NFR-INS-1b, D-82).
 $lite = -not (Test-Path -LiteralPath (Join-Path $Here 'models'))
 if ($lite) { Add-Result 'INFO' 'lite: no search model bundled' }
 $required = @('cairn.exe', 'sidecar\python\python.exe', 'NOTICE', 'ui-check.js')

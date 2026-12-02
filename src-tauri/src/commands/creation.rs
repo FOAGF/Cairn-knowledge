@@ -59,10 +59,10 @@ pub async fn draft_from_task(
                 let mut chosen = tasks::comments(conn, &task.id)?;
                 chosen.retain(|c| comment_ids.contains(&c.id));
                 chosen.sort_by(|a, b| a.created_at.cmp(&b.created_at));
-                // Dates as YYYY-MM-DD (stored timestamps start with it).
+                // The local day of each comment, as the task screen shows it (FR-TASK-HI-4).
                 let comments: Vec<(String, String)> = chosen
                     .into_iter()
-                    .map(|c| (c.created_at.chars().take(10).collect(), c.text))
+                    .map(|c| (tasks::day_text(&c.created_at), c.text))
                     .collect();
                 let mut texts: Vec<&str> = vec![&task.title, &task.description];
                 texts.extend(comments.iter().map(|(_, t)| t.as_str()));

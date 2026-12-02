@@ -35,9 +35,10 @@ export function splitSections(md: string): { preamble: string; sections: Section
   }
 }
 
-export function removeSection(body: string, heading: string): string {
+/** The body without its `index`-th `##` section (by position: two sections may share a heading). */
+export function removeSection(body: string, index: number): string {
   const { preamble, sections } = splitSections(body)
-  return [preamble, ...sections.filter((x) => x.heading !== heading).map((x) => x.text)].filter(Boolean).join('\n\n')
+  return [preamble, ...sections.filter((_, i) => i !== index).map((x) => x.text)].filter(Boolean).join('\n\n')
 }
 
 // ----------------------------------------------------------------- Files

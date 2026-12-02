@@ -414,21 +414,22 @@ export function PageView({ pageId }: { pageId: string }) {
 // While editing, a change on the page outside the editor's box makes WebKitGTK repaint the whole window
 // (see `followHeight` in MarkdownEditor.tsx), too slow for a held key. So typing in the body leaves
 // the title field alone, and the word count and the toolbar's title follow once typing pauses.
-const SETTLE_MS = 400
+export const SETTLE_MS = 400
 
 /** The title while editing, with the file name it will be saved as. */
-const TitleField = memo(function TitleField({ title, onChange }: { title: string; onChange: (title: string) => void }) {
+export const TitleField = memo(function TitleField({ title, onChange, autoFocus }: { title: string; onChange: (title: string) => void; autoFocus?: boolean }) {
   const t = useT()
   return (
     <div className="min-w-0 flex-1 space-y-1">
-      <Input value={title} onChange={(e) => onChange(e.target.value)} className="h-11 text-xl font-semibold" aria-label={t.common.title} />
+      {/* The size of the page's title as shown (h1); `md:` too, or the input's own `md:text-sm` wins on a wide window. */}
+      <Input value={title} onChange={(e) => onChange(e.target.value)} autoFocus={autoFocus} className="h-11 text-2xl font-semibold tracking-tight md:text-2xl" aria-label={t.common.title} />
       <SavedAs title={title} />
     </div>
   )
 })
 
 /** FR-KN-ED-4: the word count, with a soft warning over the threshold that never blocks saving. */
-function WordCount({ text, threshold }: { text: string; threshold: number }) {
+export function WordCount({ text, threshold }: { text: string; threshold: number }) {
   const words = countWords(useSettled(text, SETTLE_MS))
   const over = words > threshold
   const p = useT().knowledge.page

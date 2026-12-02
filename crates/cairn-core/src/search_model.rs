@@ -30,7 +30,7 @@ use crate::{CoreError, Result};
 pub const MODEL_FOLDER: &str = "embeddinggemma-300m";
 /// Where a download keeps its files until they are checked.
 pub const DOWNLOAD_FOLDER: &str = ".download";
-const STATE_FILE: &str = "search-model.json";
+pub(crate) const STATE_FILE: &str = "search-model.json";
 const PINS_SOURCE: &str = include_str!("../../../packaging/model-pins.sh");
 const BUFFER: usize = 1 << 20;
 

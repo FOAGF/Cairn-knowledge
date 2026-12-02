@@ -106,7 +106,7 @@ const RETRY_AFTER: chrono::Duration = chrono::Duration::hours(1);
 // ---------------------------------------------------------------------------------------------
 // Local status
 
-const STATE_FILE: &str = "backup-state.json";
+pub(crate) const STATE_FILE: &str = "backup-state.json";
 
 /// The status that is local to this data folder (not exported).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -498,6 +498,14 @@ pub fn computer_name() -> String {
 fn same_computer(file: &Option<String>, this: &str) -> bool {
     file.as_deref()
         .is_some_and(|c| c.eq_ignore_ascii_case(this))
+}
+
+/// Whether `name` is a half-written backup made by `computer` (`cairn-daily-<computer>-….zip.part`).
+/// Another computer's, in a shared folder, may still be being written (D-58).
+pub(crate) fn is_own_backup_part(name: &str, computer: &str) -> bool {
+    name.strip_suffix(".part")
+        .and_then(parse_name)
+        .is_some_and(|(_, c)| same_computer(&c, computer))
 }
 
 /// What a backup file name says: the kind and the computer (`None` for an old-form name).

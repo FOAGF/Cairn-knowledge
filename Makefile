@@ -41,7 +41,7 @@ release-deb:
 release-windows:
 	packaging/release-windows.sh
 
-# Lite packages: the same, without the search model, which Settings > Search can add later (NFR-INS-1b, D-82).
+# Lite packages: the same, without the search model, which Settings > Models & defaults can add later (NFR-INS-1b, D-82).
 release-lite:
 	packaging/release.sh lite
 

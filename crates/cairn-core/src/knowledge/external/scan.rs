@@ -63,6 +63,10 @@ pub const BATCH_TIME: std::time::Duration = std::time::Duration::from_millis(100
 
 /// How long the Cairn-only data of a page or group whose file disappeared is kept.
 const TOMBSTONE_DAYS: i64 = 30;
+/// A file that comes back elsewhere, in a later pass, is recognised by its text only with at least
+/// this many characters: empty files and bare templates share their text, and a new one must not
+/// take over a removed page's history and links (D-101). Renames seen in one pass are not limited.
+const TEXT_MATCH_MIN_CHARS: usize = 40;
 
 /// Cairn's temporary files older than this are left over from a write that stopped; a scan
 /// removes them.
@@ -244,6 +248,13 @@ struct Read {
     modified: String,
 }
 
+impl Read {
+    /// Whether its text is long enough to recognise it by ([`TEXT_MATCH_MIN_CHARS`]).
+    fn matchable(&self) -> bool {
+        self.parsed.body.trim().chars().count() >= TEXT_MATCH_MIN_CHARS
+    }
+}
+
 #[derive(Debug, Clone)]
 enum FolderChange {
     NewCategory { folder: String },
@@ -379,6 +390,9 @@ struct Disk {
     complete: bool,
     /// Page files whose names can't be used on every system.
     bad_names: Vec<ScanSkip>,
+    /// Folders that can't be listed (`lost+found`, `System Volume Information`, no permission):
+    /// what the index has inside them is kept as it is.
+    unreadable: Vec<String>,
     exact: Exact,
 }
 
@@ -388,10 +402,16 @@ impl Disk {
         let entries = match std::fs::read_dir(&abs) {
             Ok(e) => e,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            // Only the root must be readable: one locked sub-folder never stops the scan.
+            Err(e) if !rel.is_empty() => {
+                tracing::info!(folder = rel, error = %e, "a folder in the knowledge folder can't be read; left as it was");
+                self.unreadable.push(rel.to_string());
+                return Ok(());
+            }
             Err(e) => return Err(e.into()),
         };
-        for entry in entries {
-            let entry = entry?;
+        // An entry that goes away while the folder is read (a sync, a git checkout) is simply gone.
+        for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
             if is_hidden(&name) {
                 // Cairn's temporary file of a write that stopped half way.
@@ -405,7 +425,7 @@ impl Disk {
                 }
                 continue;
             }
-            let kind = entry.file_type()?;
+            let Ok(kind) = entry.file_type() else { continue };
             let path = join(rel, &name);
             if !valid_rel(&path) {
                 if kind.is_file() && page_extension(&name).is_some() {
@@ -421,7 +441,7 @@ impl Disk {
                 self.walk(ext, &path, progress)?;
             } else if kind.is_file() {
                 if page_extension(&name).is_some() {
-                    let meta = entry.metadata()?;
+                    let Ok(meta) = entry.metadata() else { continue };
                     self.pages.insert(path, meta);
                     if self.pages.len().is_multiple_of(500) {
                         progress(ScanProgress {
@@ -474,11 +494,19 @@ impl Disk {
 
     /// Whether a folder is there (exactly so), as far as this scan knows.
     fn has_dir(&self, ext: &Ext, rel: &str) -> bool {
+        if self.in_unreadable(rel) {
+            return true;
+        }
         if self.complete {
             self.dirs.contains(rel)
         } else {
             self.dirs.contains(rel) || self.exact.is_dir(ext, rel)
         }
+    }
+
+    /// Whether `path` is in a folder that couldn't be read: as far as the scan knows, it is unchanged.
+    fn in_unreadable(&self, path: &str) -> bool {
+        self.unreadable.iter().any(|d| super::is_within(path, d))
     }
 }
 
@@ -584,7 +612,7 @@ impl ScanJob {
         let mut missing: Vec<(&String, &IndexedPage)> = self
             .pages
             .iter()
-            .filter(|(p, _)| in_scope(scope, p) && !disk.pages.contains_key(*p))
+            .filter(|(p, _)| in_scope(scope, p) && !disk.pages.contains_key(*p) && !disk.in_unreadable(p))
             .collect();
         missing.sort_by(|a, b| a.0.cmp(b.0));
         let mut fresh: Vec<&String> = disk.pages.keys().filter(|p| !self.pages.contains_key(*p)).collect();
@@ -601,8 +629,17 @@ impl ScanJob {
             .collect();
         stale.sort();
 
-        // Pages under the top-level `attachments` folder are not knowledge.
         let mut skipped = std::mem::take(&mut disk.bad_names);
+        // A folder that can't be read but holds indexed pages: they stay, and the summary says why.
+        for d in &disk.unreadable {
+            if self.pages.keys().any(|p| super::is_within(p, d)) {
+                skipped.push(ScanSkip {
+                    path: d.clone(),
+                    reason: "The folder can't be read right now, so its pages are kept as they were.".into(),
+                });
+            }
+        }
+        // Pages under the top-level `attachments` folder are not knowledge.
         fresh.retain(|p| {
             let keep = !(p.contains('/') && not_a_category(p.split('/').next().unwrap_or("")));
             if !keep {
@@ -713,7 +750,7 @@ impl ScanJob {
                     self.removed
                         .iter()
                         .filter(usable)
-                        .find(|t| t.hash.as_deref() == Some(read.hash.as_str()))
+                        .find(|t| read.matchable() && t.hash.as_deref() == Some(read.hash.as_str()))
                 });
             let id = match back {
                 Some(t) => {
@@ -1215,6 +1252,13 @@ fn reread(
 /// Drops the data of pages and groups whose files have been gone longer than [`TOMBSTONE_DAYS`].
 fn expire_tombstones(conn: &Connection) -> Result<()> {
     let cutoff = crate::util::iso(chrono::Utc::now() - chrono::Duration::days(TOMBSTONE_DAYS));
+    // The unsaved draft a buried page kept (`bury`) goes with its tombstone.
+    conn.execute(
+        "DELETE FROM drafts WHERE kind = 'page'
+           AND ref_id IN (SELECT id FROM removed_pages WHERE removed_at < ?1)
+           AND ref_id NOT IN (SELECT id FROM pages)",
+        [&cutoff],
+    )?;
     conn.execute("DELETE FROM removed_pages WHERE removed_at < ?1", [&cutoff])?;
     conn.execute("DELETE FROM removed_groups WHERE removed_at < ?1", [&cutoff])?;
     Ok(())
@@ -1354,7 +1398,7 @@ fn bury(conn: &Connection, page: &Page) -> Result<()> {
             crate::util::now_iso(),
         ],
     )?;
-    knowledge::delete_page_rows(conn, page)?;
+    knowledge::delete_page_rows_but_draft(conn, page)?;
     Ok(())
 }
 
@@ -1562,6 +1606,8 @@ fn apply_page(
                         params![link_id, task_id, p.id, created],
                     )?;
                 }
+                // The mentions of it in tasks, comments and pages went when it was buried.
+                crate::mentions::reindex_mentions_of_page(conn, &p.id)?;
             }
             folded.add(path);
             relink.written.insert(p.id.clone());

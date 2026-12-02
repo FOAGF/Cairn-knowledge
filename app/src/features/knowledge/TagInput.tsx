@@ -19,7 +19,8 @@ export function TagInput({ tags, suggestions, onChange, placeholder }: { tags: s
       {tags.map((t) => (
         <span key={t} className={cn('inline-flex items-center gap-1 rounded-full py-0.5 pr-1 pl-2.5 text-xs font-medium whitespace-nowrap', TINT_CLASS[tintForTag(t)])}>
           {t}
-          <button className="rounded-full p-0.5 opacity-60 hover:opacity-100" aria-label={k.remove(t)} onClick={() => onChange(tags.filter((x) => x !== t))}>
+          {/* type="button": inside a form (the glossary entry) a plain button would submit it */}
+          <button type="button" className="rounded-full p-0.5 opacity-60 hover:opacity-100" aria-label={k.remove(t)} onClick={() => onChange(tags.filter((x) => x !== t))}>
             <X className="size-3" />
           </button>
         </span>

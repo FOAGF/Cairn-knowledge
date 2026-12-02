@@ -49,7 +49,8 @@ interface Props {
   onFileChange: (f: File | null) => void
   onBrowse: () => void
   fileError: string
-  onSend: (text: string, file: File | null) => void
+  /** Resolves false when nothing was sent: the text comes back into the box. */
+  onSend: (text: string, file: File | null) => Promise<boolean>
   /** A template picked on the empty conversation (D-64): fills the box and selects its first blank. A new object per click. */
   template?: { text: string }
 }
@@ -141,7 +142,11 @@ export function Composer({
       toast.info(c.fillIn(blank ?? open[0]), { description: c.fillInHint })
       return
     }
-    onSend(refs.stored(text).trim(), file)
+    const typed = text
+    void onSend(refs.stored(text).trim(), file).then((sent) => {
+      // Not sent (the upload or the send failed): give the text back, unless something new was typed.
+      if (!sent) setText((now) => (now.trim() ? now : typed))
+    })
     setText('')
     setBlanks([])
   }

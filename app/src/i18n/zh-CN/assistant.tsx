@@ -145,6 +145,10 @@ export const assistant: Messages['assistant'] = {
     savedAs: (title) => <>已保存为：{title}</>,
     replaced: '已被下方修订后的草稿取代。',
     discardedNote: '已放弃，没有保存任何内容。',
+    excluded: '此草稿不再参与后续对话。',
+    fold: '收起卡片',
+    revisit: '重新启用',
+    revisitHint: '让此草稿重新参与对话：之后的消息会修改它。',
   },
   file: {
     remove: '移除文件',

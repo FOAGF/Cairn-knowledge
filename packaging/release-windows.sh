@@ -114,19 +114,24 @@ with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
             with open(src, "rb") as fh, z.open(info, "w", force_zip64=os.path.getsize(src) > (1 << 30)) as out:
                 while chunk := fh.read(1 << 20):
                     out.write(chunk)
+# Checked before it takes the release name: a zip that fails must not be left for `make publish`.
+try:
+    with zipfile.ZipFile(tmp) as z:
+        bad = z.testzip()
+        assert bad is None, bad
+        names = z.namelist()
+    need = ["cairn.exe", "NOTICE", "README.txt", "check-windows.ps1", "ui-check.js", "sidecar/python/python.exe"]
+    if not lite:
+        need += ["models/embeddinggemma-300m/onnx/model_q4.onnx", "models/embeddinggemma-300m/onnx/model_q4.onnx_data",
+                 "models/embeddinggemma-300m/tokenizer.json"]
+    missing = [n for n in (f"{name}/{n}" for n in need) if n not in names]
+    assert not missing, missing
+    if lite:
+        assert not any(n.startswith(f"{name}/models/") for n in names), "the lite zip holds models/"
+except BaseException:
+    os.remove(tmp)
+    raise
 os.replace(tmp, zippath)
-with zipfile.ZipFile(zippath) as z:
-    bad = z.testzip()
-    assert bad is None, bad
-    names = z.namelist()
-need = ["cairn.exe", "NOTICE", "README.txt", "check-windows.ps1", "ui-check.js", "sidecar/python/python.exe"]
-if not lite:
-    need += ["models/embeddinggemma-300m/onnx/model_q4.onnx", "models/embeddinggemma-300m/onnx/model_q4.onnx_data",
-             "models/embeddinggemma-300m/tokenizer.json"]
-missing = [n for n in (f"{name}/{n}" for n in need) if n not in names]
-assert not missing, missing
-if lite:
-    assert not any(n.startswith(f"{name}/models/") for n in names), "the lite zip holds models/"
 print(f"[release-windows] {zippath}")
 print(f"[release-windows] {os.path.getsize(zippath) / 1048576:.0f} MB, {len(names)} files")
 PY

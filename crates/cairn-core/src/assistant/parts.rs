@@ -162,6 +162,12 @@ pub enum ProposedChange {
         labels: Option<Vec<String>>,
         description: Option<String>,
         links: Vec<LinkTo>,
+        /// The labels and description the change was proposed from, when it replaces them:
+        /// Confirm fails when the task's have changed since (D-100). `None` in older proposals.
+        #[serde(default)]
+        base_labels: Option<Vec<String>>,
+        #[serde(default)]
+        base_description: Option<String>,
     },
     Comment {
         task_id: String,

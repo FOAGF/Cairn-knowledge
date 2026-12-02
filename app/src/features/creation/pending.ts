@@ -1,15 +1,16 @@
-// The one pending page: a new page in review (from a file, a task, the chat or written by hand),
-// content on its way into a merge, or a saved page with unsaved changes (D-71). Only one waits at a
-// time; starting another asks first. It is kept in the data folder (drafts table, `new_page` /
-// `pending`; a saved page's changes are its own `page` draft) every few seconds and when the window
-// closes, so it comes back after a restart, and the top bar shows it as a tab until it is saved or
-// discarded on its own screen (the tab and the question: PendingPage.tsx).
+// The one pending page: a new page in review (from a file, a task or the chat), a draft written by
+// hand (FR-KN-ED-15), content on its way into a merge, or a saved page with unsaved changes (D-71).
+// Only one waits at a time; starting another asks first. It is kept in the data folder (drafts table,
+// `new_page` / `pending`; a saved page's changes are its own `page` draft) every few seconds and when
+// the window closes, so it comes back after a restart, and the top bar shows it as a tab until it is
+// saved or discarded on its own screen (the tab and the question: PendingPage.tsx). A draft written by
+// hand has no tab: the tree shows it (D-98).
 import { useLocation, type NavigateFunction } from 'react-router'
 import { commands } from '@/api/bindings'
 import { isApiError, isTauri } from '@/api/client'
 import { discardDraft, registerFlusher } from '@/api/drafts'
 import { useAppStore } from '@/store'
-import { type PageDraft, REVIEW_PATH } from '@/store/creation'
+import { DRAFT_PATH, type PageDraft, REVIEW_PATH } from '@/store/creation'
 
 type AppState = ReturnType<typeof useAppStore.getState>
 
@@ -42,9 +43,21 @@ async function write() {
   if (!dirty) return
   dirty = false
   const { draft, draftQueue, draftPath, pageEdit } = useAppStore.getState()
-  if (draft) await commands.saveDraft(KIND, REF, JSON.stringify({ draft, queue: draftQueue, path: draftPath } satisfies Saved))
-  else if (pageEdit) await commands.saveDraft(KIND, REF, JSON.stringify({ edit: pageEdit } satisfies SavedEdit))
-  else await commands.deleteDraft(KIND, REF)
+  try {
+    if (draft) await commands.saveDraft(KIND, REF, JSON.stringify({ draft, queue: draftQueue, path: draftPath } satisfies Saved))
+    else if (pageEdit) await commands.saveDraft(KIND, REF, JSON.stringify({ edit: pageEdit } satisfies SavedEdit))
+    else await commands.deleteDraft(KIND, REF)
+  } catch (e) {
+    // Not kept: it is written again shortly (and by the flush at close), never just dropped.
+    dirty = true
+    schedule()
+    throw e
+  }
+}
+
+/** Writes the pending page within SAVE_EVERY_MS, unless a write is already due. */
+function schedule() {
+  if (!timer) timer = setTimeout(() => void write().catch((e) => console.warn('could not save the pending page', e)), SAVE_EVERY_MS)
 }
 
 function parse(content: string): Saved | null {
@@ -143,7 +156,7 @@ export async function installPendingPage() {
   useAppStore.subscribe((s, prev) => {
     if (s.draft === prev.draft && s.draftQueue === prev.draftQueue && s.draftPath === prev.draftPath && s.pageEdit === prev.pageEdit) return
     dirty = true
-    if (!timer) timer = setTimeout(() => void write().catch((e) => console.warn('could not save the pending page', e)), SAVE_EVERY_MS)
+    schedule()
   })
   registerFlusher(write)
 }
@@ -156,6 +169,16 @@ function samePage(a: PageDraft, b: PageDraft): boolean {
 
 type Choice = 'start' | 'continue' | 'cancel'
 
+/** The pending page is a draft written by hand (FR-KN-ED-15), edited at `DRAFT_PATH` and shown in the tree. */
+export function isTreeDraft(s: Pick<AppState, 'draft' | 'draftPath'> = useAppStore.getState()): boolean {
+  return !!s.draft && s.draftPath === DRAFT_PATH
+}
+
+/** A draft written by hand with nothing in it yet: replaced without asking (D-98). */
+function emptyTreeDraft(s: Pick<AppState, 'draft' | 'draftPath'>): boolean {
+  return isTreeDraft(s) && !s.draft!.title.trim() && !s.draft!.body.trim() && s.draft!.tags.length === 0
+}
+
 /** Where the pending page is edited (the review or merge screen, or the saved page), or null when there is none. */
 export function pendingPath(s: Pick<AppState, 'draft' | 'draftPath' | 'pageEdit'> = useAppStore.getState()): string | null {
   return s.draft ? s.draftPath : s.pageEdit ? `/knowledge/${s.pageEdit.pageId}` : null
@@ -165,8 +188,10 @@ export function pendingPath(s: Pick<AppState, 'draft' | 'draftPath' | 'pageEdit'
 export function useOnPendingPage(): boolean {
   const path = useAppStore(pendingPath)
   const savedPage = useAppStore((s) => !s.draft && !!s.pageEdit)
+  const treeDraft = useAppStore((s) => isTreeDraft(s))
   const location = useLocation()
-  if (!path) return false
+  // A draft written by hand has no tab: Knowledge stays highlighted.
+  if (!path || treeDraft) return false
   // A saved page keeps the tree's category filter in the query string.
   return savedPage ? location.pathname === path : location.pathname + location.search === path
 }
@@ -200,8 +225,9 @@ export function dropPageEdit(edit: PageEdit) {
  * `cancel` when the question was closed.
  */
 export function askBeforeReplacing(next?: PageDraft): Promise<Choice> {
-  const { draft, pageEdit } = useAppStore.getState()
-  if (!draft && !pageEdit) return Promise.resolve('start')
+  const s = useAppStore.getState()
+  const { draft, pageEdit } = s
+  if ((!draft && !pageEdit) || emptyTreeDraft(s)) return Promise.resolve('start')
   if (draft && next && samePage(draft, next)) return Promise.resolve('continue')
   return ask('new')
 }
@@ -211,7 +237,12 @@ export function askBeforeReplacing(next?: PageDraft): Promise<Choice> {
  * pending. On `start` the other one is already discarded; on `continue` open `pendingPath()`.
  */
 export async function askBeforeEditing(pageId: string): Promise<Choice> {
-  const { draft, pageEdit } = useAppStore.getState()
+  const s = useAppStore.getState()
+  const { draft, pageEdit } = s
+  if (emptyTreeDraft(s)) {
+    useAppStore.setState({ draft: null, draftQueue: [] })
+    return 'start'
+  }
   if (!draft && (!pageEdit || pageEdit.pageId === pageId)) return 'start'
   const choice = await ask('edit')
   if (choice === 'start') {
@@ -261,4 +292,27 @@ export async function openAsPending(next: PageDraft, path: string, navigate: Nav
   startPendingPage(next, path)
   navigate(path)
   return true
+}
+
+/**
+ * FR-KN-ED-15: a new page written by hand, as an empty draft in `groupId` (or ungrouped) of
+ * `categoryId`, opened in its editor. Another pending page is asked about first. `search` keeps the
+ * tree's category filter (`?category=`) on the way to the editor.
+ */
+export async function startDraft(categoryId: string, groupId: string | undefined, navigate: NavigateFunction, search = ''): Promise<boolean> {
+  const next: PageDraft = { source: 'manual', categoryId, groupId, title: '', body: '', tags: [] }
+  const choice = await askBeforeReplacing(next)
+  if (choice === 'cancel') return false
+  if (choice === 'continue') {
+    navigate(isTreeDraft() ? DRAFT_PATH + search : (pendingPath() ?? DRAFT_PATH))
+    return false
+  }
+  startPendingPage(next, DRAFT_PATH)
+  navigate(DRAFT_PATH + search)
+  return true
+}
+
+/** *Discard draft*: the draft written by hand is gone. */
+export function discardTreeDraft() {
+  if (isTreeDraft()) useAppStore.setState({ draft: null, draftQueue: [] })
 }

@@ -67,11 +67,15 @@ export function isGroupPath(name: string): boolean {
 
 /**
  * Makes the new group `name` that a check or *Suggest groups* proposed, and returns its id: in
- * external mode "A / B" makes the missing groups inside each other (D-72). Errors are thrown, for
- * the caller to show.
+ * external mode "A / B" makes the missing groups inside each other (D-72). A group of that name
+ * made meanwhile (a split draft or another row of the bulk check proposed the same one) is used
+ * instead of failing as a duplicate. Errors are thrown, for the caller to show.
  */
 export async function createGroupNamed(categoryId: string, name: string, description?: string | null): Promise<string> {
   if (isGroupPath(name)) return ensureGroupPath(categoryId, name, description)
+  const wanted = name.trim().toLowerCase()
+  const have = (await commands.listGroups(categoryId)).find((g) => !g.parentId && g.name.trim().toLowerCase() === wanted)
+  if (have) return have.id
   return (await commands.createGroup({ categoryId, name, description: description || null })).id
 }
 

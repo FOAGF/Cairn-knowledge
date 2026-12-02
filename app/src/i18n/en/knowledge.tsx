@@ -54,14 +54,15 @@ export const knowledge = {
     selectPagesOf: (name: string) => `Select the pages of ${name}`,
     selectUngroupedOf: (category: string) => `Select the ungrouped pages of ${category}`,
     newGroupIn: (category: string) => `New group in ${category}`,
-    suggestGroupsHint: 'Suggest groups for the ungrouped pages',
-    suggestGroupsIn: (category: string) => `Suggest groups in ${category}`,
     noPagesMatch: 'No pages match.',
     actionsFor: (group: string) => `Actions for ${group}`,
     editNameDescription: 'Edit name & description',
     newGroupInside: 'New group inside',
     moveTo: 'Move to…',
     emptyGroup: 'Empty group',
+    /** FR-KN-ED-15: start a page written by hand here. */
+    newPage: 'New page',
+    newPageIn: (place: string) => `New page in ${place}`,
   },
   groupDialog: {
     externalHint: 'A group is a folder in the category’s folder, and can hold groups of its own.',
@@ -219,29 +220,19 @@ export const knowledge = {
     backToEditing: 'Back to editing',
     saving: 'Saving…',
   },
-  suggest: {
-    title: (category?: string) => (category ? `Suggest groups in ${category}` : 'Suggest groups'),
-    description: 'Suggestions for pages that are in no group. Nothing changes until you approve it.',
-    reading: 'Reading the ungrouped pages…',
-    /** After the core's message when no AI model is set up. */
-    unavailable: (message: string) => `${message} You can create groups by hand with the New group button and move pages into them.`,
-    openSettings: 'Open Settings',
-    noSuggestions: 'No suggestions: there are no ungrouped pages, or no group fits them.',
-    group: (name: ReactNode) => <>Group: {name}</>,
-    newGroup: (name: ReactNode, description: string) => (
-      <>
-        New group: {name}
-        {description && ` — ${description}`}
-      </>
-    ),
-    noGroupSkip: 'No group (skip)',
-    movedTo: (group: string) => `Moved to ${group}`,
-    approve: 'Approve',
-    skip: 'Skip',
-    allHandled: 'All suggestions handled.',
-    done: 'Done',
-    /** A proposed group that doesn't exist yet, in the *Change* list. */
-    newChoice: (name: string) => `${name} (new)`,
+  /** A new page written by hand, before its first save (FR-KN-ED-15). */
+  draft: {
+    label: 'Draft',
+    untitled: 'Untitled page',
+    hint: 'Kept as you type. Save adds it to Knowledge, marked not checked: run the checks from the page whenever you like.',
+    discard: 'Discard draft',
+    discardTitle: 'Discard this draft?',
+    discardDescription: (title: string) => `“${title}” and everything written in it will be gone.`,
+    needTitle: 'Give the page a title first.',
+    saved: (title: string) => `Saved “${title}”`,
+    savedHint: 'It’s marked not checked: run the checks from the page whenever you like.',
+    noDraft: 'There’s no draft here',
+    noDraftHint: 'Start one with New page next to a category or a group in the tree.',
   },
   tagInput: {
     placeholder: 'Add tag…',

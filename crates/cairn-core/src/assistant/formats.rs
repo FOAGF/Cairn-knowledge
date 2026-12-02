@@ -62,16 +62,41 @@ pub fn scope_sentence(categories: &[CategoryLine]) -> String {
     )
 }
 
-/// Removes `[n]` / `[n, m]` markers from an earlier answer, with one space before each.
+/// Removes `[n]` / `[n, m]` markers from an earlier answer, with one space before each. Code
+/// (fenced blocks, inline spans) and links (`[1](…)`) are left as they are.
 pub fn strip_markers(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
+    strip_markers_except(text, "")
+}
+
+/// [`strip_markers`], keeping the markers `old` already has: a page edited by the model keeps its
+/// own numbered references (`[1] ISO 9001…`), README "Pages" › `edit-page`.
+pub fn strip_markers_except(text: &str, old: &str) -> String {
+    let mut kept = std::collections::HashSet::new();
+    crate::mentions::map_prose(old, |prose| {
+        each_marker(prose, |inside| {
+            kept.insert(inside.to_string());
+            true
+        });
+        prose.to_string()
+    });
+    crate::mentions::map_prose(text, |prose| each_marker(prose, |inside| !kept.contains(inside)))
+}
+
+/// `prose` with each marker passed to `strip` (its inside, e.g. `1, 2`) and removed, with one space
+/// before it, when `strip` says so.
+fn each_marker(prose: &str, mut strip: impl FnMut(&str) -> bool) -> String {
+    let mut out = String::with_capacity(prose.len());
+    let mut rest = prose;
     while let Some(open) = rest.find('[') {
         let after = &rest[open + 1..];
         match crate::assistant::markers::marker_len(after) {
-            Some(len) => {
+            Some(len) if strip(&after[..len]) => {
                 let before = &rest[..open];
                 out.push_str(before.strip_suffix(' ').unwrap_or(before));
+                rest = &after[len + 1..];
+            }
+            Some(len) => {
+                out.push_str(&rest[..open + len + 2]);
                 rest = &after[len + 1..];
             }
             None => {
@@ -432,6 +457,22 @@ mod tests {
         assert_eq!(
             strip_markers("See [the page](x) and [OPS-1] and []."),
             "See [the page](x) and [OPS-1] and []."
+        );
+        // Code and number links stay.
+        let code = "Set `buf[0]` [2].\n```\nvalues = [1, 2, 3]\n```\nSee [1](https://example.com).";
+        assert_eq!(
+            strip_markers(code),
+            "Set `buf[0]`.\n```\nvalues = [1, 2, 3]\n```\nSee [1](https://example.com)."
+        );
+    }
+
+    #[test]
+    fn an_edited_page_keeps_its_own_numbered_references() {
+        let old = "# Pump\n\nTorque per the standard [1].\n\n[1] ISO 9001";
+        let edited = "# Pump\n\nTorque per the standard [1].\nGrease weekly [2].\n\n[1] ISO 9001";
+        assert_eq!(
+            strip_markers_except(edited, old),
+            "# Pump\n\nTorque per the standard [1].\nGrease weekly.\n\n[1] ISO 9001"
         );
     }
 

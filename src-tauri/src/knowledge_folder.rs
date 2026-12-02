@@ -298,6 +298,11 @@ impl KnowledgeFolder {
             let scope = if rescan { Scope::All } else { Scope::Paths(paths) };
             if let Err(e) = self.scan(scope, rescan).await {
                 tracing::warn!(error = %e.message, "applying changes from the knowledge folder failed");
+                // The batch's paths would be lost until the next start: one full pass reads them
+                // (and everything else) again.
+                if !rescan && let Err(e) = self.scan(Scope::All, false).await {
+                    tracing::warn!(error = %e.message, "the full pass after a failed batch failed too");
+                }
             }
         }
     }

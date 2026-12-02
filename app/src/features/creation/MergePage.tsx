@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
+import type { MergeDecision } from '@/store/creation'
 import { joinBlocks, overlap, splitBlocks, type Block } from './helpers'
 import { useCategoryList } from '@/api/categories'
 import { useTask } from '@/api/tasks'
@@ -25,7 +26,7 @@ import { findDuplicates } from '@/api/checks'
 import { useDuplicateMatches } from './useSimilar'
 import { getT, useT } from '@/i18n'
 
-type Decision = { kind: 'add' } | { kind: 'replace'; target: number } | { kind: 'ignore' }
+type Decision = MergeDecision
 
 const numbers = (t: string) => t.match(/\d+(?:[.,]\d+)*/g)?.join(' ') ?? ''
 
@@ -57,8 +58,15 @@ function MergeScreen({ target }: { target: Page | null }) {
 
   const existing = useMemo(() => splitBlocks(target?.body ?? ''), [target?.body])
   const incoming = useMemo(() => splitBlocks(draft?.body ?? ''), [draft?.body])
-  const [decisions, setDecisions] = useState<Record<number, Decision>>({})
-  const [result, setResult] = useState(target?.body ?? '')
+  // UI-KN-6a: the merge as it was left, when it is of this page and this draft text.
+  const [kept] = useState(() => {
+    const m = useAppStore.getState().draft?.merge
+    return m && m.pageId === target?.id && m.basis === useAppStore.getState().draft?.body ? m : null
+  })
+  const [decisions, setDecisions] = useState<Record<number, Decision>>(kept?.decisions ?? {})
+  const [result, setResult] = useState(kept?.result ?? target?.body ?? '')
+  // Set once the first choices are made: from then on the merge is kept with the draft.
+  const [ready, setReady] = useState(kept !== null)
   const [streamId, setStreamId] = useState<string | null>(null)
   const [suggested, setSuggested] = useState<{ incomplete: boolean } | null>(null)
   const suggesting = streamId !== null
@@ -80,13 +88,17 @@ function MergeScreen({ target }: { target: Page | null }) {
   const targetId = target?.id
   const targetBody = target?.body
   const draftBody = draft?.body
+  const keptBasis = kept?.basis
   useEffect(() => {
     if (targetId === undefined || draftBody === undefined) return
+    // The user's choices and edits rule: a kept merge is not decided again.
+    if (keptBasis === draftBody) return
     let cancelled = false
     const ex = splitBlocks(targetBody ?? '')
     const inc = splitBlocks(draftBody)
     const start = (next: Record<number, Decision>) => {
       if (cancelled) return
+      setReady(true)
       setDecisions(next)
       const blocks: Block[] = ex.map((b) => ({ ...b }))
       const added: Block[] = []
@@ -129,7 +141,13 @@ function MergeScreen({ target }: { target: Page | null }) {
     return () => {
       cancelled = true
     }
-  }, [targetId, targetBody, draftBody])
+  }, [targetId, targetBody, draftBody, keptBasis])
+
+  // Kept with the draft (written with it every few seconds and at close, features/creation/pending.ts).
+  useEffect(() => {
+    if (!ready || targetId === undefined || draftBody === undefined) return
+    setDraft((d) => (d ? { ...d, merge: { pageId: targetId, basis: draftBody, decisions, result } } : d))
+  }, [ready, targetId, draftBody, decisions, result, setDraft])
 
   if (!target || !draft)
     return (

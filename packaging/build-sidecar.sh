@@ -15,19 +15,20 @@
 #      (check-litellm-routes.py: the routes Cairn uses run without the Rust extension, D-82) and a `ping`.
 #
 # Test hook (no network): CAIRN_SITE_PACKAGES_FROM=<site-packages of a venv that has the lock
-# installed> copies exactly the lock's packages from there instead of running pip.
+# installed> copies exactly the lock's packages from there instead of running pip. Nothing is checked
+# against the pins then, so the stage gets an UNPINNED file and release.sh refuses to package it (NFR-SEC-6).
 # CAIRN_PBS_TARBALL=<file> names a local copy of the Python tarball (checked against the sha256).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 
-# ---- pins: bump all of them together, and check the sha256 of the new file by hand
-TAG=20261009
-PY=3.12.15
-FILE="cpython-${PY}+${TAG}-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
-SHA256=ffa8f85f1b56e88b687f08d743d817015524b86a9365fd921243132b80f1a36d
-URL="https://github.com/astral-sh/python-build-standalone/releases/download/${TAG}/${FILE//+/%2B}"
+# ---- pins: in python-pins.sh, shared with the Windows build
+# shellcheck source=packaging/python-pins.sh
+. "$HERE/python-pins.sh"
+FILE="$PBS_FILE_LINUX"
+SHA256="$PBS_SHA256_LINUX"
+URL="$PBS_URL/${FILE//+/%2B}"
 
 CACHE="$REPO/build/cache"
 OUT="$REPO/build/stage/sidecar"
@@ -70,7 +71,8 @@ export PYTHONDONTWRITEBYTECODE=1
 
 # ---------------------------------------------------------------- 2. packages
 if [ -n "${CAIRN_SITE_PACKAGES_FROM:-}" ]; then
-    log "TEST HOOK: copying the lock's packages from $CAIRN_SITE_PACKAGES_FROM (no pip)"
+    log "TEST HOOK: copying the lock's packages from $CAIRN_SITE_PACKAGES_FROM (no pip, no pin checks)"
+    echo "Built with CAIRN_SITE_PACKAGES_FROM: the packages were not checked against the pins." > "$OUT/UNPINNED"
     python3 -I - "$LOCK" "$CAIRN_SITE_PACKAGES_FROM" "$SP" <<'PY'
 import os, re, shutil, sys
 lock, src, dst = sys.argv[1:4]

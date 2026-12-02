@@ -49,14 +49,14 @@ export const knowledge: Messages['knowledge'] = {
     selectPagesOf: (name) => `选择“${name}”中的页面`,
     selectUngroupedOf: (category) => `选择“${category}”中未分组的页面`,
     newGroupIn: (category) => `在“${category}”中新建分组`,
-    suggestGroupsHint: '为未分组的页面建议分组',
-    suggestGroupsIn: (category) => `为“${category}”建议分组`,
     noPagesMatch: '没有匹配的页面。',
     actionsFor: (group) => `“${group}”的操作`,
     editNameDescription: '编辑名称和描述',
     newGroupInside: '在其中新建分组',
     moveTo: '移动到…',
     emptyGroup: '空分组',
+    newPage: '新建页面',
+    newPageIn: (place) => `在“${place}”中新建页面`,
   },
   groupDialog: {
     externalHint: '分组是分类文件夹中的一个文件夹，其中还可以包含分组。',
@@ -202,27 +202,18 @@ export const knowledge: Messages['knowledge'] = {
     backToEditing: '返回编辑',
     saving: '正在保存…',
   },
-  suggest: {
-    title: (category) => (category ? `为“${category}”建议分组` : '建议分组'),
-    description: '为不在任何分组中的页面提供建议。在你批准之前，不会有任何更改。',
-    reading: '正在读取未分组的页面…',
-    unavailable: (message) => `${message} 你可以用“新建分组”按钮手动创建分组，再把页面移进去。`,
-    openSettings: '打开设置',
-    noSuggestions: '没有建议：没有未分组的页面，或者没有合适的分组。',
-    group: (name) => <>分组：{name}</>,
-    newGroup: (name, description) => (
-      <>
-        新分组：{name}
-        {description && `——${description}`}
-      </>
-    ),
-    noGroupSkip: '不分组（跳过）',
-    movedTo: (group) => `已移到 ${group}`,
-    approve: '批准',
-    skip: '跳过',
-    allHandled: '所有建议都已处理。',
-    done: '完成',
-    newChoice: (name) => `${name}（新）`,
+  draft: {
+    label: '草稿',
+    untitled: '无标题页面',
+    hint: '输入时自动保留。点“保存”后存为页面，标记为未检查：随时可以在页面上运行检查。',
+    discard: '放弃草稿',
+    discardTitle: '放弃这个草稿？',
+    discardDescription: (title) => `“${title}”及其中写下的全部内容都会消失。`,
+    needTitle: '请先填写页面标题。',
+    saved: (title) => `已保存“${title}”`,
+    savedHint: '它被标记为未检查：随时可以在页面上运行检查。',
+    noDraft: '这里没有草稿',
+    noDraftHint: '在左侧树中，点分类或分组旁的“新建页面”即可开始。',
   },
   tagInput: {
     placeholder: '添加标签…',

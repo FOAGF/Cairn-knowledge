@@ -5,7 +5,7 @@ import { format, parseISO } from 'date-fns'
 import { formatDate } from '@/lib/format'
 import { ClipboardList, FilePlus2, FileText, Loader2, Search, Square } from 'lucide-react'
 import { toast } from 'sonner'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { MarkdownView } from '@/components/shared/MarkdownView'
 import { EmptyState, PageHeader, SectionCard } from '@/components/shared/PageHeader'
@@ -80,6 +80,17 @@ export function TaskStep({ taskKey }: { taskKey: string }) {
   const [streamId, setStreamId] = useState<string | null>(null)
   const busy = streamId !== null
   const streamed = useLlmStream(streamId)
+  // Leaving the screen stops the model and drops its draft: a draft that arrived later would replace
+  // whatever is pending by then (a hand-written draft, a page's unsaved changes).
+  const live = useRef(true)
+  const running = useRef<string | null>(null)
+  useEffect(() => {
+    live.current = true
+    return () => {
+      live.current = false
+      if (running.current) void cancelJob(running.current)
+    }
+  }, [])
   // No default model, or the model said so: only the plain copy is offered (FR-TASK-KN-2).
   const [noModel, setNoModel] = useState(false)
   const t = useT()
@@ -110,6 +121,7 @@ export function TaskStep({ taskKey }: { taskKey: string }) {
   async function llmDraft(): Promise<PageDraft | null> {
     const id = newStreamId()
     setStreamId(id)
+    running.current = id
     try {
       const out = await draftFromTask({ taskId: task!.id, includeDescription: useDesc, commentIds: [...picked], streamId: id })
       return { ...draftBase, categoryId, title: out.title, body: out.body, tags: tagsFor(), incomplete: out.incomplete || undefined }
@@ -121,6 +133,7 @@ export function TaskStep({ taskKey }: { taskKey: string }) {
       } else toast.error(errorMessage(e))
       return null
     } finally {
+      running.current = null
       clearStream(id)
       setStreamId(null)
     }
@@ -132,7 +145,7 @@ export function TaskStep({ taskKey }: { taskKey: string }) {
     if (choice === 'continue') return navigate(pendingPath() ?? REVIEW_PATH)
     if (choice === 'cancel') return
     const draft = asIs ? plainDraft() : await llmDraft()
-    if (!draft) return
+    if (!draft || !live.current) return
     const path = page ? `/knowledge/merge/${page.id}` : REVIEW_PATH
     startPendingPage({ ...draft, categoryId: page ? task!.categoryId : categoryId }, path)
     navigate(path)

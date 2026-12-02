@@ -177,6 +177,12 @@ export const assistant = {
     ),
     replaced: 'Replaced by the revised draft below.',
     discardedNote: 'Discarded, nothing was saved.',
+    // A discarded card folds to its title and this line; a click opens it again.
+    excluded: 'This draft is excluded from further conversation.',
+    fold: 'Fold the card',
+    // Only this undoes Discard: *Review again* leaves the card discarded.
+    revisit: 'Revisit',
+    revisitHint: 'Use this draft in the conversation again: your next messages change it.',
   },
   file: {
     remove: 'Remove file',

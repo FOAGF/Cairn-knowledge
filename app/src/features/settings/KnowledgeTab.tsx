@@ -17,7 +17,6 @@ export function KnowledgeTab() {
   // Typed as text, so "0." and "" can be typed; only a value between 0 and 1 is saved.
   const [score, setScore] = useState<string | null>(null)
   const scoreOk = score === null || (Number(score) > 0 && Number(score) < 1)
-  const num = (v: string, fallback: number) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : fallback)
 
   const addWord = () => {
     const w = word.trim()
@@ -30,11 +29,11 @@ export function KnowledgeTab() {
       <SectionCard title={k.limitsTitle} description={k.limitsDescription}>
         <div className="divide-y">
           <SettingRow label={k.wordWarning} hint={k.wordWarningHint}>
-            <Input type="number" min={100} className="w-28" value={settings.wordWarningThreshold} onChange={(e) => update({ wordWarningThreshold: num(e.target.value, 1000) })} />
+            <NumberSetting label={k.wordWarning} value={settings.wordWarningThreshold} min={1} max={10000000} onSave={(n) => update({ wordWarningThreshold: n })} />
             <span className="text-sm text-muted-foreground">{k.words}</span>
           </SettingRow>
           <SettingRow label={k.largeFile} hint={k.largeFileHint}>
-            <Input type="number" min={1} className="w-28" value={settings.largeFileWarningMB} onChange={(e) => update({ largeFileWarningMB: num(e.target.value, 10) })} />
+            <NumberSetting label={k.largeFile} value={settings.largeFileWarningMB} min={1} max={1000000} onSave={(n) => update({ largeFileWarningMB: n })} />
             <span className="text-sm text-muted-foreground">{k.mb}</span>
           </SettingRow>
         </div>

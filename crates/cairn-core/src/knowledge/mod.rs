@@ -837,9 +837,20 @@ fn delete_page_in(conn: &Connection, id: &str) -> Result<BTreeSet<String>> {
     delete_page_rows(conn, &p)
 }
 
-/// The rows of a page and everything that hangs on them (not its file). Returns the
-/// `attachment:` images the page (or its history) used.
+/// The rows of a page and everything that hangs on them (not its file), its unsaved draft too.
+/// Returns the `attachment:` images the page (or its history) used.
 pub(crate) fn delete_page_rows(conn: &Connection, p: &Page) -> Result<BTreeSet<String>> {
+    conn.execute(
+        "DELETE FROM drafts WHERE kind = 'page' AND ref_id = ?1",
+        [&p.id],
+    )?;
+    delete_page_rows_but_draft(conn, p)
+}
+
+/// [`delete_page_rows`] keeping the page's unsaved draft: a page whose file went away gets it
+/// back when the file returns (FR-KN-EXT-16, FR-KN-ED-10). The scan drops it when the page's
+/// tombstone expires.
+pub(crate) fn delete_page_rows_but_draft(conn: &Connection, p: &Page) -> Result<BTreeSet<String>> {
     let mut names = attachments::referenced_names(&p.body);
     let mut stmt = conn.prepare("SELECT snapshot FROM page_versions WHERE page_id = ?1")?;
     let snaps = stmt
@@ -853,10 +864,6 @@ pub(crate) fn delete_page_rows(conn: &Connection, p: &Page) -> Result<BTreeSet<S
     drop(stmt);
     hooks::page_deleted(conn, &p.id)?;
     conn.execute("DELETE FROM activity WHERE ref_id = ?1", [&p.id])?;
-    conn.execute(
-        "DELETE FROM drafts WHERE kind = 'page' AND ref_id = ?1",
-        [&p.id],
-    )?;
     // Tags, versions and task links go with it (ON DELETE CASCADE).
     conn.execute("DELETE FROM pages WHERE id = ?1", [&p.id])?;
     Ok(names)

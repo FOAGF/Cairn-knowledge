@@ -47,6 +47,21 @@ TAURI_DEB="$REPO/target/release/bundle/deb/Cairn_${VERSION}_amd64.deb"
 FULL_CONFIG=(--config packaging/tauri.release.conf.json --config "{\"version\":\"$VERSION\"}")
 LITE_CONFIG=("${FULL_CONFIG[@]}" --config packaging/tauri.release.lite.conf.json)
 log() { echo "[release] $*"; }
+# The self-tests' scratch folders, removed however the script ends (an unpacked package is about 700 MB).
+SCRATCH=()
+trap '[ ${#SCRATCH[@]} -eq 0 ] || rm -rf "${SCRATCH[@]}"' EXIT
+
+# reject FILE GIVEN MESSAGE: a package that fails its check must not keep its release name, or `make publish`
+# and `make install` would take it. A package of build/ becomes NAME.failed; a FILE given by hand (GIVEN not
+# empty) is left as it is.
+reject() {
+    log "$3"
+    if [ -z "$2" ] && [ -e "$1" ]; then
+        mv -f "$1" "$1.failed"
+        log "renamed it to $(basename "$1").failed"
+    fi
+    exit 1
+}
 
 step_sidecar() { nice -n 10 "$HERE/build-sidecar.sh"; }
 step_model()   { nice -n 10 "$HERE/build-model.sh"; }
@@ -58,12 +73,21 @@ need_built() {
     for f in "$STAGE/sidecar/python/bin/python3" "$STAGE/models/embeddinggemma-300m/tokenizer.json" "$STAGE/NOTICE"; do
         [ -e "$f" ] || { log "missing $f: run the 'sidecar', 'model' and 'notice' steps first"; exit 1; }
     done
+    need_pinned_sidecar
 }
 need_built_lite() {
     local f
     for f in "$STAGE/sidecar/python/bin/python3" "$STAGE/NOTICE-lite"; do
         [ -e "$f" ] || { log "missing $f: run the 'sidecar' and 'notice-lite' steps first"; exit 1; }
     done
+    need_pinned_sidecar
+}
+# NFR-SEC-6: a sidecar staged by build-sidecar.sh's test hook skipped the pin checks; it never goes into a package.
+need_pinned_sidecar() {
+    if [ -e "$STAGE/sidecar/UNPINNED" ]; then
+        log "the staged sidecar was built with CAIRN_SITE_PACKAGES_FROM (no pin checks): unset it and run the 'sidecar' step again"
+        exit 1
+    fi
 }
 
 # tauri_bundle KIND OUT FINAL CONFIG...: `cargo tauri build --bundles KIND`, then Tauri's OUT moved to FINAL in
@@ -119,9 +143,9 @@ step_deb_lite() {
 
 # check_selftest full|lite JSON [FOLDER]: the self-test's last line (JSON) must say ok, from Cairn's own Python.
 # full: 256 dimensions from Cairn's own model. lite: no model bundled, so model_dir, dims and embed_ms are null.
-# FOLDER, when given: the folder the Python (and the model) must be in.
+# FOLDER, when given: the folder the Python (and the model) must be in. Fails (returns 1) for the caller to reject.
 check_selftest() {
-    python3 -I - "$1" "$2" "${3:-}" <<'PY' || { log "self-test FAILED"; exit 1; }
+    python3 -I - "$1" "$2" "${3:-}" <<'PY' || return 1
 import json, sys
 mode, r, inside = sys.argv[1], json.loads(sys.argv[2]), sys.argv[3]
 assert r.get("ok") is True, r
@@ -150,6 +174,7 @@ step_selftest_as() {
     [ -x "$image" ] || { log "$image is missing or not executable: run the 'appimage' (or 'appimage-lite') step first"; exit 1; }
     local data out rc=0
     data="$(mktemp -d "${TMPDIR:-/tmp}/cairn-selftest.XXXXXX")"
+    SCRATCH+=("$data")
     log "self-test: starting $image once (throw-away data folder $data)"
     # The dev overrides must not leak in: the check is about the files inside the AppImage.
     # shellcheck disable=SC2086
@@ -157,8 +182,8 @@ step_selftest_as() {
         timeout 300 "$image" --self-test ${CAIRN_APPIMAGE_FLAGS:-} | tail -n 1)" || rc=$?
     rm -rf "$data"
     echo "$out"
-    [ "$rc" = 0 ] || { log "self-test FAILED (exit code $rc)"; exit 1; }
-    check_selftest "$mode" "$out"
+    [ "$rc" = 0 ] || reject "$image" "${2:-}" "self-test FAILED (exit code $rc)"
+    check_selftest "$mode" "$out" || reject "$image" "${2:-}" "self-test FAILED"
 }
 
 # step_selftest_deb [FILE] (full), step_selftest_deb_as lite [FILE]
@@ -169,26 +194,27 @@ step_selftest_deb_as() {
     [ -f "$deb" ] || { log "$deb is missing: run the 'deb' (or 'deb-lite-only') step first"; exit 1; }
     command -v dpkg-deb >/dev/null 2>&1 || { log "dpkg-deb is missing (it comes with dpkg)"; exit 1; }
     dpkg-deb -f "$deb" Package Version Depends | sed 's/^/[release]   /'
-    [ "$(dpkg-deb -f "$deb" Version)" = "$VERSION" ] || { log "the package's version is not $VERSION"; exit 1; }
+    [ "$(dpkg-deb -f "$deb" Version)" = "$VERSION" ] || reject "$deb" "${2:-}" "the package's version is not $VERSION"
     # lite and full are the same package, so one replaces the other (NFR-INS-1b)
-    [ "$(dpkg-deb -f "$deb" Package)" = cairn ] || { log "the package's name is not cairn"; exit 1; }
+    [ "$(dpkg-deb -f "$deb" Package)" = cairn ] || reject "$deb" "${2:-}" "the package's name is not cairn"
     # Unpacked on disk next to the package (not in /tmp, which may be memory): the program looks for its
     # files in ../lib/Cairn, as when installed.
     local root data out rc=0
     root="$(mktemp -d "$(dirname "$deb")/selftest.XXXXXX")"
     root="$(cd "$root" && pwd -P)"
     data="$(mktemp -d "${TMPDIR:-/tmp}/cairn-selftest.XXXXXX")"
+    SCRATCH+=("$root" "$data")
     log "self-test: unpacking $(basename "$deb") into $root and starting it once (throw-away data folder $data)"
     dpkg-deb -x "$deb" "$root"
     if [ "$mode" = lite ] && [ -e "$root/usr/lib/Cairn/models" ]; then
-        rm -rf "${data:?}" "${root:?}"; log "the lite package holds usr/lib/Cairn/models"; exit 1
+        reject "$deb" "${2:-}" "the lite package holds usr/lib/Cairn/models"
     fi
     out="$(env -u CAIRN_SIDECAR_PYTHON -u CAIRN_EMBED_MODEL_DIR CAIRN_DATA_DIR="$data" \
         timeout 300 "$root/usr/bin/cairn" --self-test | tail -n 1)" || rc=$?
     rm -rf "${data:?}" "${root:?}"
     echo "$out"
-    [ "$rc" = 0 ] || { log "self-test FAILED (exit code $rc)"; exit 1; }
-    check_selftest "$mode" "$out" "$root/usr/lib/Cairn"
+    [ "$rc" = 0 ] || reject "$deb" "${2:-}" "self-test FAILED (exit code $rc)"
+    check_selftest "$mode" "$out" "$root/usr/lib/Cairn" || reject "$deb" "${2:-}" "self-test FAILED"
 }
 
 step_all() {
@@ -218,7 +244,7 @@ step_lite() {
     step_notice_lite
     step_appimage_lite
     step_selftest_as lite
-    log "done: $APPIMAGE_LITE ($(du -h "$APPIMAGE_LITE" | cut -f1)). The search model can be added in Settings > Search"
+    log "done: $APPIMAGE_LITE ($(du -h "$APPIMAGE_LITE" | cut -f1)). The search model can be added in Settings > Models & defaults"
 }
 
 step_deb_lite_all() {

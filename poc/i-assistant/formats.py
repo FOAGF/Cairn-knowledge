@@ -37,9 +37,32 @@ def scope_sentence(categories, in_scope):
     return "The conversation searches only these categories: " + ", ".join(in_scope) + "."
 
 
+def _map_prose(text, fn):
+    """`fn` over the text outside code: fenced blocks and inline code spans are kept (mentions.rs `map_prose`)."""
+    out, fence = [], None
+    for line in text.splitlines(keepends=True):
+        m = re.match(r" {0,3}(`{3,}|~{3,})", line)
+        if fence:
+            out.append(line)
+            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not line.strip().strip(fence[0]):
+                fence = None
+            continue
+        if m:
+            fence = m.group(1)
+            out.append(line)
+            continue
+        pos = 0
+        for span in re.finditer(r"(`+)[^\n]*?(?<!`)\1(?!`)", line):
+            out.append(fn(line[pos:span.start()]))
+            out.append(span.group(0))
+            pos = span.end()
+        out.append(fn(line[pos:]))
+    return "".join(out)
+
+
 def strip_markers(text):
-    """`[n]` markers removed from an earlier answer (history), with the space before them."""
-    return re.sub(r" ?\[\d+(?:\s*,\s*\d+)*\]", "", text)
+    """`[n]` markers removed from an earlier answer (history), with the space before them; code and number links stay."""
+    return _map_prose(text, lambda p: re.sub(r" ?\[\d+(?:\s*,\s*\d+)*\](?!\()", "", p))
 
 
 def history_text(turns, limit=6, cut=600):
@@ -143,7 +166,7 @@ def candidates_block(items):
 
 # ------------------------------------------------------------------ app-side checks (README "Local checks")
 
-MARKER = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
+MARKER = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\](?!\()")   # not a link: [1](https://...)
 
 
 def markers(text, count):
@@ -159,9 +182,10 @@ def markers(text, count):
                 if n not in cited:
                     cited.append(n)
         return " ".join(f"[{n}]" for n in keep)
-    out = MARKER.sub(fix, text)
-    out = re.sub(r"[ \t]+(?=[.,;:])", "", re.sub(r"[ \t]{2,}", " ", out))
-    return out, cited
+    def prose(p):
+        p = MARKER.sub(fix, p)
+        return re.sub(r"[ \t]+(?=[.,;:])", "", re.sub(r"[ \t]{2,}", " ", p))
+    return _map_prose(text, prose), cited
 
 
 def parse_date(s):

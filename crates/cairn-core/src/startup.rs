@@ -81,20 +81,36 @@ pub fn sweep_leftovers(paths: &DataPaths, backup_folders: &[PathBuf]) -> Result<
         }
     }
 
-    // Half-written exports and backups.
-    let mut folders = vec![paths.root.clone(), paths.backups_dir()];
-    for f in backup_folders {
-        if !folders.contains(f) {
-            folders.push(f.clone());
-        }
-    }
-    for folder in folders {
-        for entry in read_dir_or_empty(&folder) {
-            if is_partial_file(&entry.path()) && entry.file_type().is_ok_and(|t| t.is_file()) {
+    // Half-written files (`*.part`), only the ones Cairn makes (NFR-REL-5, D-99): the data folder
+    // may be a folder the user chose, and a backup folder may hold other programs' downloads or
+    // another computer's backup still being written (D-58).
+    let state_parts = [
+        crate::backup::STATE_FILE,
+        crate::search_model::STATE_FILE,
+        crate::news::STATE_FILE,
+    ]
+    .map(|f| format!("{f}.part"));
+    let own_folders = [paths.backups_dir(), paths.switch_backups_dir()];
+    let computer = crate::backup::computer_name();
+    let mut sweep = |folder: &Path, is_ours: &dyn Fn(&str) -> bool| -> Result<()> {
+        for entry in read_dir_or_empty(folder) {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if is_ours(&name) && entry.file_type().is_ok_and(|t| t.is_file()) {
                 std::fs::remove_file(entry.path())?;
                 removed += 1;
             }
         }
+        Ok(())
+    };
+    // The data folder: the state files written through a temporary file.
+    sweep(&paths.root, &|n| state_parts.iter().any(|p| p == n))?;
+    // Cairn's own folders: archives (pre-import and switch copies, backups kept there).
+    for folder in &own_folders {
+        sweep(folder, &|n| n.ends_with(".zip.part"))?;
+    }
+    // Backup folders the user chose: this computer's backups only.
+    for folder in backup_folders.iter().filter(|f| !own_folders.contains(f)) {
+        sweep(folder, &|n| crate::backup::is_own_backup_part(n, &computer))?;
     }
     if removed > 0 {
         tracing::info!(removed, "removed leftovers of unfinished work");
@@ -106,11 +122,6 @@ fn read_dir_or_empty(dir: &Path) -> Vec<std::fs::DirEntry> {
     std::fs::read_dir(dir)
         .map(|e| e.flatten().collect())
         .unwrap_or_default()
-}
-
-/// Whether `path` is one of Cairn's half-written files (`*.part`).
-pub fn is_partial_file(path: &Path) -> bool {
-    path.extension().is_some_and(|e| e == "part")
 }
 
 #[cfg(test)]
@@ -234,6 +245,46 @@ mod tests {
         assert!(leftovers(&paths).is_empty());
     }
 
+    /// NFR-REL-5: an import whose clean-up can't remove a stash (a file another program holds
+    /// open) keeps its marker, so a later start finishes the clean-up and never undoes the import.
+    #[cfg(unix)]
+    #[test]
+    fn an_import_whose_stash_cannot_be_removed_is_not_undone_later() {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: &Path, m: u32| std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let paths = data_with(dir.path(), "old");
+        // A folder in the old attachments whose file can't be deleted.
+        let locked = paths.attachments_dir().join("locked");
+        std::fs::create_dir_all(&locked).unwrap();
+        std::fs::write(locked.join("f"), "x").unwrap();
+        mode(&locked, 0o555);
+        if std::fs::write(locked.join("probe"), "").is_ok() {
+            mode(&locked, 0o755);
+            return; // running as root: permissions stop nothing
+        }
+        let other = tempfile::tempdir().unwrap();
+        let archive = other.path().join("a.zip");
+        let src = Db::open(data_with(other.path(), "new")).unwrap();
+        crate::export::export_to(&src, &archive).unwrap();
+        let mut db = Db::open(paths.clone()).unwrap();
+        crate::export::import_from(&mut db, &archive).unwrap();
+        drop(db);
+        let stashed = pre_import_stash(&paths.attachments_dir()).join("locked");
+        assert!(stashed.exists());
+        assert!(import_swapped_marker(&paths).exists());
+
+        // The next start can't finish the clean-up yet, but keeps the imported data.
+        assert!(recover_interrupted_import(&paths).is_err());
+        assert_eq!(user_name(&paths), "new");
+        assert_eq!(image(&paths), "new");
+        // Once the file can go, the clean-up finishes.
+        mode(&stashed, 0o755);
+        assert!(!recover_interrupted_import(&paths).unwrap());
+        assert_eq!(user_name(&paths), "new");
+        assert!(leftovers(&paths).is_empty());
+    }
+
     #[test]
     fn a_real_import_leaves_no_stash_and_no_marker() {
         let dir = tempfile::tempdir().unwrap();
@@ -269,23 +320,20 @@ mod tests {
         let w = |p: PathBuf, text: &str| std::fs::write(p, text).unwrap();
 
         // Cairn's own leftovers.
+        let me = crate::backup::computer_name();
         let staging = paths.root.join("import-staging-20261016-000000-000");
         std::fs::create_dir_all(staging.join("attachments")).unwrap();
         w(staging.join("cairn.sqlite"), "x");
-        w(paths.root.join("export.zip.part"), "x");
-        w(
-            paths
-                .backups_dir()
-                .join("cairn-daily-2026-10-16-0912.zip.part"),
-            "x",
-        );
-        w(
-            custom.path().join("cairn-manual-2026-10-16-1530.zip.part"),
-            "x",
-        );
+        w(paths.root.join("backup-state.json.part"), "x");
+        w(paths.backups_dir().join("pre-import-20261016-000000-000.zip.part"), "x");
+        std::fs::create_dir_all(paths.switch_backups_dir()).unwrap();
+        w(paths.switch_backups_dir().join("switch.zip.part"), "x");
+        let mine = custom.path().join(format!("cairn-manual-{me}-2026-10-16-1530.zip.part"));
+        w(mine.clone(), "x");
 
         // Things that stay.
         w(paths.root.join("notes.txt"), "mine");
+        w(paths.root.join("export.zip.part"), "not a name Cairn writes in the data folder");
         w(
             paths.root.join("import-staging-notes.txt"),
             "a file, not a folder",
@@ -305,6 +353,15 @@ mod tests {
             "backup",
         );
         w(custom.path().join("holiday.part2"), "x");
+        // A shared or general folder: another program's download and another computer's backup
+        // still being written (D-58).
+        w(custom.path().join("film.iso.part"), "x");
+        w(
+            custom
+                .path()
+                .join(format!("cairn-daily-{me}x-2026-10-16-0912.zip.part")),
+            "x",
+        );
         // Not in a folder Cairn looks in: a sub-folder of the data folder, and a stranger's folder.
         let other = tempfile::tempdir().unwrap();
         w(other.path().join("theirs.part"), "x");
@@ -316,23 +373,19 @@ mod tests {
         );
 
         let n = sweep_leftovers(&paths, &[custom.path().to_path_buf()]).unwrap();
-        assert_eq!(n, 4);
-        assert!(!staging.exists());
-        assert!(!paths.root.join("export.zip.part").exists());
-        assert!(
-            !paths
-                .backups_dir()
-                .join("cairn-daily-2026-10-16-0912.zip.part")
-                .exists()
-        );
-        assert!(
-            !custom
-                .path()
-                .join("cairn-manual-2026-10-16-1530.zip.part")
-                .exists()
-        );
+        assert_eq!(n, 5);
+        for gone in [
+            staging.clone(),
+            paths.root.join("backup-state.json.part"),
+            paths.backups_dir().join("pre-import-20261016-000000-000.zip.part"),
+            paths.switch_backups_dir().join("switch.zip.part"),
+            mine,
+        ] {
+            assert!(!gone.exists(), "{} was kept", gone.display());
+        }
         for stays in [
             paths.root.join("notes.txt"),
+            paths.root.join("export.zip.part"),
             paths.root.join("import-staging-notes.txt"),
             paths.backups_dir().join("cairn-daily-2026-10-15-0912.zip"),
             paths
@@ -340,6 +393,10 @@ mod tests {
                 .join("pre-migration-v1-20261001-000000.sqlite"),
             custom.path().join("cairn-daily-2026-10-15-0912.zip"),
             custom.path().join("holiday.part2"),
+            custom.path().join("film.iso.part"),
+            custom
+                .path()
+                .join(format!("cairn-daily-{me}x-2026-10-16-0912.zip.part")),
             other.path().join("theirs.part"),
             paths.root.join("deeper").join("x.part"),
             paths.attachments_dir().join("img.part"),

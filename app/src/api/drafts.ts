@@ -18,6 +18,7 @@ export type { Draft } from './bindings'
 
 /** Autosave interval while editing. */
 const SAVE_EVERY_MS = 3000
+const warnUnsaved = (e: unknown) => console.warn('could not save a draft; trying again', e)
 /** Longest the window waits for drafts to be saved when it is closed. */
 const CLOSE_WAIT_MS = 2000
 
@@ -89,6 +90,8 @@ export function useDraft(kind: DraftKind, refId: string | undefined, enabled = t
 
   const latest = useRef<string | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // The current `flush`, for a retry scheduled from inside it.
+  const retry = useRef<() => Promise<void>>(async () => undefined)
 
   const flush = useCallback(async () => {
     clearTimeout(timer.current)
@@ -96,14 +99,24 @@ export function useDraft(kind: DraftKind, refId: string | undefined, enabled = t
     const content = latest.current
     if (content === null || !refId) return
     latest.current = null
-    await commands.saveDraft(kind, refId, content)
+    try {
+      await commands.saveDraft(kind, refId, content)
+    } catch (e) {
+      // Not kept: kept for the next try (shortly, or at close), unless newer text came meanwhile.
+      if (latest.current === null) latest.current = content
+      if (!timer.current) timer.current = setTimeout(() => void retry.current().catch(warnUnsaved), SAVE_EVERY_MS)
+      throw e
+    }
   }, [kind, refId])
+  useEffect(() => {
+    retry.current = flush
+  }, [flush])
 
   useEffect(() => {
     flushers.add(flush)
     return () => {
       flushers.delete(flush)
-      void flush() // leaving the editor without Save/Cancel keeps the draft
+      void flush().catch(warnUnsaved) // leaving the editor without Save/Cancel keeps the draft
     }
   }, [flush])
 
@@ -112,7 +125,7 @@ export function useDraft(kind: DraftKind, refId: string | undefined, enabled = t
     (content: string) => {
       latest.current = content
       if (refId) recent.set(`${kind}/${refId}`, content)
-      if (!timer.current) timer.current = setTimeout(() => void flush(), SAVE_EVERY_MS)
+      if (!timer.current) timer.current = setTimeout(() => void flush().catch(warnUnsaved), SAVE_EVERY_MS)
     },
     [flush, kind, refId],
   )

@@ -15,7 +15,7 @@ use serde_json::Value;
 use crate::paths::DataPaths;
 use crate::{Result, replies};
 
-const STATE_FILE: &str = "news.json";
+pub(crate) const STATE_FILE: &str = "news.json";
 
 /// Most stories shown (FR-HOME-7).
 pub const MAX_STORIES: usize = 8;

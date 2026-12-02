@@ -1,5 +1,6 @@
 // Pure helpers on stored chat messages (from Rust, api/conversations.ts).
 import type { ChatMessage, DraftCard } from '@/api/conversations'
+import { codeRanges } from '@/lib/math'
 
 /** The latest card the user can still refine: not saved, discarded or replaced (same rule as Rust's `active_card`). */
 export function activeDraftMessage(messages: ChatMessage[]): ChatMessage | undefined {
@@ -35,7 +36,20 @@ export function askedWeb(reply: ChatMessage | undefined): boolean {
   return reply.answer?.basis === 'web' || reply.answer?.basis === 'no_web_search' || !!reply.steps[0]?.label.startsWith('Searching the web')
 }
 
-/** Turns `[n]` into a link `cite:n` for numbers that name a source; `[n](…)` is a real link and stays. */
+/**
+ * Turns `[n]` into a link `cite:n` for numbers that name a source; `[n](…)` is a real link and stays,
+ * and code (fenced blocks, inline spans) is left as it is: `items[1]` there is no citation (Rust's
+ * `markers::read`).
+ */
 export function markersToLinks(text: string, count: number): string {
-  return text.replace(/\[(\d{1,3})\](?!\()/g, (m, n: string) => (Number(n) >= 1 && Number(n) <= count ? `[${n}](cite:${n})` : m))
+  const link = (prose: string) =>
+    prose.replace(/\[(\d{1,3})\](?!\()/g, (m, n: string) => (Number(n) >= 1 && Number(n) <= count ? `[${n}](cite:${n})` : m))
+  let out = ''
+  let at = 0
+  for (const [from, to] of codeRanges(text)) {
+    if (from < at) continue
+    out += link(text.slice(at, from)) + text.slice(from, to)
+    at = to
+  }
+  return out + link(text.slice(at))
 }

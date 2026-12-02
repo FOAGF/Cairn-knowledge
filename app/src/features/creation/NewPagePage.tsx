@@ -6,8 +6,7 @@ import { TintIcon } from '@/components/shared/tint'
 import { Button } from '@/components/ui/button'
 import type { TintColor } from '@/lib/types'
 import { useAppStore } from '@/store'
-import { REVIEW_PATH } from '@/store/creation'
-import { openAsPending } from './pending'
+import { startDraft } from './pending'
 import { CheckScreen } from './CheckScreen'
 import { ReviewScreen } from './ReviewScreen'
 import { TaskPicker, TaskStep } from './TaskStep'
@@ -53,9 +52,9 @@ export default function NewPagePage() {
   }
 
   function writeManually() {
-    // Manual draft: goes through the same review screen (steps 2-3 always run). It becomes the one
-    // pending page, so another unsaved one is asked about first.
-    void openAsPending({ source: 'manual', categoryId: categories.find((p) => p.isGeneral)?.id ?? categories[0]?.id ?? '', title: '', body: '', tags: [] }, REVIEW_PATH, navigate)
+    // FR-KN-ED-15: a draft in the page editor, ungrouped in General, saved without the checks. It
+    // becomes the one pending page, so another unsaved one is asked about first.
+    void startDraft(categories.find((p) => p.isGeneral)?.id ?? categories[0]?.id ?? '', undefined, navigate)
   }
 
   return (

@@ -104,11 +104,11 @@ export function DefaultsTab() {
       <SectionCard icon={MessageSquareText} tint="green" title={d.assistantTitle} description={d.assistantDescription}>
         <div className="divide-y">
           <SettingRow label={d.sourceBudget} hint={d.sourceBudgetHint}>
-            <NumberSetting label={d.sourceBudgetAria} value={settings.assistantSourceBudget} min={500} max={1000000} onSave={(n) => update({ assistantSourceBudget: n })} />
+            <NumberSetting label={d.sourceBudgetAria} value={settings.assistantSourceBudget} min={1000} max={1000000} onSave={(n) => update({ assistantSourceBudget: n })} />
             <span className="text-sm text-muted-foreground">{d.tokens}</span>
           </SettingRow>
           <SettingRow label={d.historyBudget} hint={d.historyBudgetHint}>
-            <NumberSetting label={d.historyBudgetAria} value={settings.assistantHistoryBudget} min={500} max={10000000} onSave={(n) => update({ assistantHistoryBudget: n })} />
+            <NumberSetting label={d.historyBudgetAria} value={settings.assistantHistoryBudget} min={1000} max={10000000} onSave={(n) => update({ assistantHistoryBudget: n })} />
             <span className="text-sm text-muted-foreground">{d.tokens}</span>
           </SettingRow>
           <SettingRow label={d.webSearches} hint={d.webSearchesHint}>

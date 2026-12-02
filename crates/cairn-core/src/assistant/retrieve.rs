@@ -130,17 +130,6 @@ fn dot(q: &[f32], v: &[f32]) -> Option<f32> {
     (q.len() == v.len()).then(|| q.iter().zip(v).map(|(a, b)| a * b).sum())
 }
 
-/// The date of an ISO timestamp in the computer's time zone (`YYYY-MM-DD`).
-fn local_day(iso: &str) -> String {
-    match chrono::DateTime::parse_from_rfc3339(iso) {
-        Ok(t) => t
-            .with_timezone(&chrono::Local)
-            .format("%Y-%m-%d")
-            .to_string(),
-        Err(_) => iso.chars().take(10).collect(),
-    }
-}
-
 fn first_line(text: &str) -> String {
     text.lines()
         .map(str::trim)
@@ -280,7 +269,7 @@ fn load(
             let header = format!("{key}: {title} ({status})");
             let marks: Vec<(String, String)> = comments
                 .iter()
-                .map(|(at, text)| (first_line(&crate::search::strip_markdown(text)), local_day(at)))
+                .map(|(at, text)| (first_line(&crate::search::strip_markdown(text)), crate::tasks::day_text(at)))
                 .collect();
             let mut last_day = marks.first().map(|m| m.1.clone()).unwrap_or_default();
             for (i, (_, text, vector)) in stored.into_iter().enumerate() {

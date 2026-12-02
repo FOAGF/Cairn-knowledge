@@ -34,10 +34,25 @@ export interface PageDraft {
   newGroup?: string
   /** Tags suggested before the review (the chat card's): offered to add, never added by themselves. */
   suggestedTags?: string[]
+  /** The merge screen as it was left (UI-KN-6a): kept with the draft, so leaving and coming back, or a restart, keeps the edits. */
+  merge?: MergeState
+}
+
+/** One new block's place in a merge (FR-KN-DU-3). */
+export type MergeDecision = { kind: 'add' } | { kind: 'replace'; target: number } | { kind: 'ignore' }
+
+/** The merge with page `pageId` of the draft text `basis`: the per-block choices and the edited result. */
+export interface MergeState {
+  pageId: string
+  basis: string
+  decisions: Record<number, MergeDecision>
+  result: string
 }
 
 /** The screen of the pending page: the review, or the merge screen it went on to. */
 export const REVIEW_PATH = '/knowledge/new?draft=1'
+/** The editor of a draft written by hand (FR-KN-ED-15): shown in the tree, not as a tab. */
+export const DRAFT_PATH = '/knowledge/draft'
 
 export interface CreationSlice {
   draft: PageDraft | null
@@ -83,7 +98,12 @@ export const createCreationSlice: SliceCreator<CreationSlice> = (set, get) => ({
     try {
       const name = d.newGroup?.trim()
       // External mode: "Parent / Child" makes the missing groups inside each other (D-72).
-      const groupId = name ? await createGroupNamed(d.categoryId, name) : d.groupId
+      // A group deleted while the draft waited: saved ungrouped, as its sidebar shows it.
+      const groupId = name
+        ? await createGroupNamed(d.categoryId, name)
+        : d.groupId && (await commands.listGroups(d.categoryId)).some((g) => g.id === d.groupId)
+          ? d.groupId
+          : undefined
       // External mode: the title follows its file name (FR-KN-EXT-15), and so does the `# title` line.
       const external = readSettings().knowledgeMode === 'external'
       const title = external ? cleanTitle(d.title) : d.title.trim()

@@ -63,6 +63,10 @@ pub const BATCH_TIME: std::time::Duration = std::time::Duration::from_millis(100
 
 /// How long the Cairn-only data of a page or group whose file disappeared is kept.
 const TOMBSTONE_DAYS: i64 = 30;
+/// A file that comes back elsewhere, in a later pass, is recognised by its text only with at least
+/// this many characters: empty files and bare templates share their text, and a new one must not
+/// take over a removed page's history and links (D-101). Renames seen in one pass are not limited.
+const TEXT_MATCH_MIN_CHARS: usize = 40;
 
 /// Cairn's temporary files older than this are left over from a write that stopped; a scan
 /// removes them.
@@ -242,6 +246,13 @@ struct Read {
     parsed: Parsed,
     created: Option<String>,
     modified: String,
+}
+
+impl Read {
+    /// Whether its text is long enough to recognise it by ([`TEXT_MATCH_MIN_CHARS`]).
+    fn matchable(&self) -> bool {
+        self.parsed.body.trim().chars().count() >= TEXT_MATCH_MIN_CHARS
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -739,7 +750,7 @@ impl ScanJob {
                     self.removed
                         .iter()
                         .filter(usable)
-                        .find(|t| t.hash.as_deref() == Some(read.hash.as_str()))
+                        .find(|t| read.matchable() && t.hash.as_deref() == Some(read.hash.as_str()))
                 });
             let id = match back {
                 Some(t) => {

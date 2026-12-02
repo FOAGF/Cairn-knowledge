@@ -43,9 +43,21 @@ async function write() {
   if (!dirty) return
   dirty = false
   const { draft, draftQueue, draftPath, pageEdit } = useAppStore.getState()
-  if (draft) await commands.saveDraft(KIND, REF, JSON.stringify({ draft, queue: draftQueue, path: draftPath } satisfies Saved))
-  else if (pageEdit) await commands.saveDraft(KIND, REF, JSON.stringify({ edit: pageEdit } satisfies SavedEdit))
-  else await commands.deleteDraft(KIND, REF)
+  try {
+    if (draft) await commands.saveDraft(KIND, REF, JSON.stringify({ draft, queue: draftQueue, path: draftPath } satisfies Saved))
+    else if (pageEdit) await commands.saveDraft(KIND, REF, JSON.stringify({ edit: pageEdit } satisfies SavedEdit))
+    else await commands.deleteDraft(KIND, REF)
+  } catch (e) {
+    // Not kept: it is written again shortly (and by the flush at close), never just dropped.
+    dirty = true
+    schedule()
+    throw e
+  }
+}
+
+/** Writes the pending page within SAVE_EVERY_MS, unless a write is already due. */
+function schedule() {
+  if (!timer) timer = setTimeout(() => void write().catch((e) => console.warn('could not save the pending page', e)), SAVE_EVERY_MS)
 }
 
 function parse(content: string): Saved | null {
@@ -144,7 +156,7 @@ export async function installPendingPage() {
   useAppStore.subscribe((s, prev) => {
     if (s.draft === prev.draft && s.draftQueue === prev.draftQueue && s.draftPath === prev.draftPath && s.pageEdit === prev.pageEdit) return
     dirty = true
-    if (!timer) timer = setTimeout(() => void write().catch((e) => console.warn('could not save the pending page', e)), SAVE_EVERY_MS)
+    schedule()
   })
   registerFlusher(write)
 }

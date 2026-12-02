@@ -1081,6 +1081,38 @@ fn files_that_come_back_get_their_data_again() {
     assert_ne!(e.page_at("Operations/Rust notes.md").id, rust.id);
 }
 
+/// D-101: a file that turns up in a later pass is taken for a removed page by its text only when
+/// it isn't empty or very short (a daily note from a bare template, a new empty file); its path
+/// still brings the page back. A rename seen within one pass is still a rename.
+#[test]
+fn short_files_are_not_matched_by_their_text_later() {
+    let mut e = sample();
+    let template = "## Tasks\n\n## Notes\n";
+    e.write("Learning/Day one.md", template);
+    e.scan();
+    let one = e.page_at("Learning/Day one.md");
+    set_check_status(&mut e.db, &one.id, CheckStatus::NotChecked).unwrap();
+
+    // Gone in one pass, a new note from the same template in a later one: a new page.
+    std::fs::remove_file(e.file("Learning/Day one.md")).unwrap();
+    e.scan();
+    e.write("Learning/Day two.md", template);
+    e.scan();
+    let two = e.page_at("Learning/Day two.md");
+    assert_ne!(two.id, one.id);
+    assert_ne!(two.check_status, CheckStatus::NotChecked);
+    // Back at its own path: the page comes back with its data.
+    e.write("Learning/Day one.md", template);
+    e.scan();
+    let back = e.page_at("Learning/Day one.md");
+    assert_eq!((back.id.as_str(), back.check_status), (one.id.as_str(), CheckStatus::NotChecked));
+
+    // Renamed within one pass: still the same page.
+    std::fs::rename(e.file("Learning/Day one.md"), e.file("Learning/Day 1.md")).unwrap();
+    e.scan();
+    assert_eq!(e.page_at("Learning/Day 1.md").id, one.id);
+}
+
 /// A sub-folder that can't be read (`lost+found`, `System Volume Information`, no permission)
 /// never stops a scan: its indexed pages stay as they were, and the summary names it.
 #[cfg(unix)]

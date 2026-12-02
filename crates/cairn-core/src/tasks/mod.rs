@@ -76,6 +76,13 @@ pub(crate) fn date_str(d: NaiveDate) -> String {
     d.format("%Y-%m-%d").to_string()
 }
 
+/// A stored timestamp's local day as `YYYY-MM-DD` (FR-TASK-HI-4): the date a comment is shown with,
+/// to the user and to the model. Stored times are UTC, so their first ten characters can be the day
+/// before (a comment at 07:00 in UTC+10). A timestamp that doesn't parse gives those characters.
+pub fn day_text(iso: &str) -> String {
+    local_day(iso).map(date_str).unwrap_or_else(|| iso.chars().take(10).collect())
+}
+
 // ---------------------------------------------------------------- row helpers
 
 /// Separator for `group_concat` of labels (never part of a label in practice).

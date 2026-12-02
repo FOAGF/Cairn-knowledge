@@ -66,6 +66,8 @@ function Description({ task }: { task: Task }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(task.description)
   const saved = useDraft('task_description', task.id, editing)
+  // Hidden once the user chose: *Restore* keeps the draft until Save or Cancel (FR-KN-ED-10).
+  const [promptDone, setPromptDone] = useState(false)
   const pendingText = saved.pending ? draftText(saved.pending) : null
   const t = useT()
   const edit = (text: string) => {
@@ -77,7 +79,7 @@ function Description({ task }: { task: Task }) {
       title={t.common.description}
       action={
         !editing && (
-          <Button variant="outline" size="sm" onClick={() => { setDraft(task.description); setEditing(true) }}>
+          <Button variant="outline" size="sm" onClick={() => { setDraft(task.description); setPromptDone(false); setEditing(true) }}>
             <Pencil /> {t.common.edit}
           </Button>
         )
@@ -85,8 +87,8 @@ function Description({ task }: { task: Task }) {
     >
       {editing ? (
         <div className="space-y-3">
-          {saved.pending && pendingText !== null && pendingText !== task.description && (
-            <DraftRestorePrompt draft={saved.pending} onRestore={() => { setDraft(pendingText); void saved.discard() }} onDiscard={() => void saved.discard()} />
+          {!promptDone && saved.pending && pendingText !== null && pendingText !== task.description && (
+            <DraftRestorePrompt draft={saved.pending} onRestore={() => { setDraft(pendingText); setPromptDone(true) }} onDiscard={() => void saved.discard()} />
           )}
           <div className="rounded-lg border px-3 py-2">
             <MarkdownField small value={draft} onChange={edit} autoFocus minHeight="8rem" placeholder={t.tasks.markdownHint} />
@@ -95,7 +97,7 @@ function Description({ task }: { task: Task }) {
             <Button variant="outline" size="sm" onClick={() => { void saved.discard(); setEditing(false) }}>
               {t.common.cancel}
             </Button>
-            <Button size="sm" onClick={() => { change(task, { description: draft }); void saved.discard(); setEditing(false) }}>
+            <Button size="sm" onClick={() => change(task, { description: draft }, { onSuccess: () => { void saved.discard(); setEditing(false) } })}>
               {t.common.save}
             </Button>
           </div>

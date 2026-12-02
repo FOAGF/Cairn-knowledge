@@ -139,19 +139,43 @@ pub fn config_file() -> Option<PathBuf> {
     config_file_in(portable_exe_dir().as_deref())
 }
 
+/// `config.json`, or the defaults when it can't be used (see [`try_read_config`]).
 pub fn read_config(path: &Path) -> AppConfig {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+    try_read_config(path).unwrap_or_default()
 }
 
+/// `config.json` as found: the defaults when there is none, an error (why) when it is there but
+/// can't be read or parsed (a hand edit with a typo).
+pub fn try_read_config(path: &Path) -> std::result::Result<AppConfig, String> {
+    match std::fs::read_to_string(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(AppConfig::default()),
+        Err(e) => Err(e.to_string()),
+        Ok(s) => serde_json::from_str(&s).map_err(|e| e.to_string()),
+    }
+}
+
+/// Written aside and renamed into place, so a crash never leaves a half-written file that would
+/// point the next start at the default data folder.
 pub fn write_config(path: &Path, config: &AppConfig) -> Result<()> {
+    use std::io::Write;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    std::fs::write(path, serde_json::to_string_pretty(config)?)?;
+    let part = crate::db::with_suffix(path, ".part");
+    let mut f = std::fs::File::create(&part)?;
+    f.write_all(serde_json::to_string_pretty(config)?.as_bytes())?;
+    f.sync_all()?;
+    drop(f);
+    std::fs::rename(&part, path)?;
     Ok(())
+}
+
+/// Why `config.json` couldn't be used at start ([`resolve_data_dir`]), for a start-up notice.
+static CONFIG_PROBLEM: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// The start-up notice about an unreadable `config.json`, once.
+pub fn take_config_problem() -> Option<String> {
+    CONFIG_PROBLEM.lock().ok()?.take()
 }
 
 /// Where the data lives: `CAIRN_DATA_DIR` (dev and tests) > `config.json` > the default.
@@ -164,8 +188,19 @@ pub fn resolve_data_dir() -> PathBuf {
         return default_data_dir();
     }
     config_file()
-        .map(|f| read_config(&f))
-        .and_then(|c| c.data_folder)
+        .and_then(|f| match try_read_config(&f) {
+            Ok(c) => c.data_folder,
+            Err(e) => {
+                // The data is not gone, only this pointer to it: the user is told how to find it again.
+                if let Ok(mut p) = CONFIG_PROBLEM.lock() {
+                    *p = Some(format!(
+                        "Cairn's settings file {} could not be read ({e}), so the default data folder was opened. If your data is in another folder, choose it again in Settings › General.",
+                        f.display()
+                    ));
+                }
+                None
+            }
+        })
         .unwrap_or_else(default_data_dir)
 }
 
@@ -215,6 +250,22 @@ pub fn onedrive_warning(data_dir: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn config_is_written_whole_and_a_damaged_one_is_told_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("cairn").join("config.json");
+        // None yet: the defaults, no problem.
+        assert_eq!(try_read_config(&file).unwrap().data_folder, None);
+        let config = AppConfig { data_folder: Some(PathBuf::from("/data/cairn")) };
+        write_config(&file, &config).unwrap();
+        assert_eq!(read_config(&file).data_folder, config.data_folder);
+        assert!(!crate::db::with_suffix(&file, ".part").exists());
+        // A typo: an error, so start-up can say why the default folder opened.
+        std::fs::write(&file, "{ \"dataFolder\": ").unwrap();
+        assert!(try_read_config(&file).is_err());
+        assert_eq!(read_config(&file).data_folder, None);
+    }
 
     #[test]
     fn portable_layout_puts_data_and_config_next_to_the_exe() {

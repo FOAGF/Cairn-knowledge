@@ -95,8 +95,9 @@ export default function AssistantPage() {
   // 🌐 can't go with a file, and a message while a draft card is active refines the draft.
   const webAllowed = !file && !fileEmpty && !activeDraftMessage(messages)
 
-  const send = async (text: string, attached: File | null = null) => {
-    if (!model) return
+  /** True when the message went in; false when nothing was stored (the composer then gives the text back). */
+  const send = async (text: string, attached: File | null = null): Promise<boolean> => {
+    if (!model) return false
     try {
       let id = conv?.id
       if (!id) {
@@ -121,9 +122,15 @@ export default function AssistantPage() {
         attached && fileEmpty
           ? sendFile(id, attached, text, model.id, draftCategoryId(conv ?? { scopeCategoryIds: draftScope }), effortToSend)
           : sendChatMessage(id, text, { modelId: model.id, effort: effortToSend, file: attached, web: useWeb })
-      void job.catch(toastError)
+      // Rust answers once the message is stored and its reply started; the reply's own errors show in it.
+      await job
+      return true
     } catch (e) {
-      toast.error(errorMessage(e))
+      toastError(e)
+      // Nothing was stored (the conversation, the upload or the send failed): the file comes back too,
+      // unless another one was chosen meanwhile.
+      if (attached) setFile((f) => f ?? attached)
+      return false
     }
   }
 

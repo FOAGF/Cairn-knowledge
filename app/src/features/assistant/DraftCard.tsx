@@ -1,7 +1,7 @@
 // The "Draft page" card in an assistant message (§5.3 – §5.5). Nothing is saved from here:
 // "Review" hands the draft to the normal save pipeline. The card is stored with its
 // message in Rust (`update_message`), so it survives a restart.
-import { Check, ChevronDown, FileText, FolderKanban, Tag, Trash2, TriangleAlert } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, FileText, FolderKanban, RotateCcw, Tag, Trash2, TriangleAlert } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { commands } from '@/api/bindings'
@@ -28,6 +28,8 @@ export function DraftCard({ message }: { message: ChatMessage }) {
   const categories = useCategoryList()
   const groups = useGroups()
   const [open, setOpen] = useState(false)
+  // A discarded card is folded to its title until it is clicked open.
+  const [unfolded, setUnfolded] = useState(false)
   // `t` is a topic, tag or term below.
   const m = useT()
   const d = m.assistant.draft
@@ -38,6 +40,11 @@ export function DraftCard({ message }: { message: ChatMessage }) {
   const old = draft.superseded
   const active = isActiveCard(draft) && draft.state === 'draft'
   const patch = (c: Partial<Card>) => updateMessage(message.id, { draft: { ...draft, ...c } })
+  // D-102: a discarded card folds at once, also one that was opened before.
+  const discard = () => {
+    setUnfolded(false)
+    void patch({ discarded: true })
+  }
 
   // The category changes where the page goes, so the group suggested for the old category no longer
   // fits: ask the check again for the new one (the default model; no model, no suggestion).
@@ -85,8 +92,9 @@ export function DraftCard({ message }: { message: ChatMessage }) {
       REVIEW_PATH,
       navigate,
     )
-    // A saved card keeps its "Saved as" link; reviewing it again may save another page.
-    if (started && draft.state !== 'saved') void patch({ state: 'in_review', discarded: false })
+    // A saved card keeps its "Saved as" link; reviewing it again may save another page. A discarded
+    // card stays discarded: only *Revisit* returns it to the conversation (D-102).
+    if (started && draft.state !== 'saved') void patch({ state: 'in_review' })
   }
 
   // FR-KN-DV-3 from the card: a revision request, so the conversation's model rewrites the draft.
@@ -106,6 +114,27 @@ export function DraftCard({ message }: { message: ChatMessage }) {
     void patch({ terms: draft.terms.filter((t) => !droppedNow.current.includes(t.term)) })
   }
   const terms = draft.terms.filter((t) => !dropped.includes(t.term))
+  const discardedHere = draft.discarded && !old && draft.state !== 'saved'
+
+  // FR-KN-UP-7: a discarded draft takes no more messages and its file text is released, so it
+  // folds to one line; a click opens the full card again (with *Review again*).
+  if (discardedHere && !unfolded)
+    return (
+      <button
+        type="button"
+        onClick={() => setUnfolded(true)}
+        aria-expanded={false}
+        className="mt-3 flex w-full max-w-2xl items-center gap-2.5 rounded-2xl border bg-card px-4 py-2.5 text-left opacity-60 shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-opacity hover:opacity-90"
+      >
+        <TintIcon icon={FileText} tint="purple" size="sm" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold">{draft.title || d.untitled}</span>
+          <span className="block text-xs text-muted-foreground">{d.excluded}</span>
+        </span>
+        <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">{d.discarded}</span>
+        <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+      </button>
+    )
 
   return (
     <div className={cn('mt-3 w-full max-w-2xl overflow-hidden rounded-2xl border bg-card shadow-[0_1px_2px_rgba(16,24,40,0.04)]', (old || draft.discarded) && 'opacity-60')}>
@@ -117,6 +146,11 @@ export function DraftCard({ message }: { message: ChatMessage }) {
         </div>
         {old && <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">{d.earlier}</span>}
         {draft.discarded && <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">{d.discarded}</span>}
+        {discardedHere && (
+          <Button variant="ghost" size="icon-xs" aria-label={d.fold} aria-expanded onClick={() => setUnfolded(false)}>
+            <ChevronUp />
+          </Button>
+        )}
       </div>
 
       <div className="space-y-3 px-4 py-3">
@@ -213,14 +247,16 @@ export function DraftCard({ message }: { message: ChatMessage }) {
         {active && (
           <>
             <Button size="sm" onClick={review}><Check /> {m.common.review}</Button>
-            <Button size="sm" variant="ghost" onClick={() => void patch({ discarded: true })}><Trash2 /> {m.common.discard}</Button>
+            <Button size="sm" variant="ghost" onClick={discard}><Trash2 /> {m.common.discard}</Button>
             <span className="ml-auto text-xs text-muted-foreground">{d.notSaved}</span>
           </>
         )}
         {draft.state === 'in_review' && !old && !draft.discarded && (
           <>
             <p className="text-sm text-muted-foreground">{d.inReview}</p>
-            <Button size="sm" variant="outline" className="ml-auto" onClick={review}>{d.reviewAgain}</Button>
+            {/* A card in the conversation can always be discarded again (D-102). */}
+            <Button size="sm" variant="ghost" className="ml-auto" onClick={discard}><Trash2 /> {m.common.discard}</Button>
+            <Button size="sm" variant="outline" onClick={review}>{d.reviewAgain}</Button>
           </>
         )}
         {draft.state === 'saved' && (
@@ -233,10 +269,13 @@ export function DraftCard({ message }: { message: ChatMessage }) {
           </>
         )}
         {old && <p className="text-sm text-muted-foreground">{d.replaced}</p>}
-        {draft.discarded && !old && draft.state !== 'saved' && (
+        {discardedHere && (
           <>
             <p className="text-sm text-muted-foreground">{d.discardedNote}</p>
-            <Button size="sm" variant="outline" className="ml-auto" onClick={review}>{d.reviewAgain}</Button>
+            <Button size="sm" variant="outline" className="ml-auto" title={d.revisitHint} onClick={() => void patch({ discarded: false })}>
+              <RotateCcw /> {d.revisit}
+            </Button>
+            <Button size="sm" variant="outline" onClick={review}>{d.reviewAgain}</Button>
           </>
         )}
       </div>

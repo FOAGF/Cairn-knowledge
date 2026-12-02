@@ -21,6 +21,8 @@ function CommentItem({ c }: { c: TaskComment }) {
   const [draft, setDraft] = useState(c.text)
   const saved = useDraft('comment', c.id, editing)
   const pendingText = saved.pending ? draftText(saved.pending) : null
+  // Hidden once the user chose: *Restore* keeps the draft until Save or Cancel (FR-KN-ED-10).
+  const [promptDone, setPromptDone] = useState(false)
   const t = useT()
   const edit = (text: string) => {
     setDraft(text)
@@ -35,7 +37,7 @@ function CommentItem({ c }: { c: TaskComment }) {
         {c.updatedAt && <span title={dateTime(c.updatedAt)}>{t.tasks.comments.edited}</span>}
         {!editing && (
           <span className="ml-auto flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-            <Button variant="ghost" size="icon-xs" aria-label={t.tasks.comments.edit} onClick={() => { setDraft(c.text); setEditing(true) }}>
+            <Button variant="ghost" size="icon-xs" aria-label={t.tasks.comments.edit} onClick={() => { setDraft(c.text); setPromptDone(false); setEditing(true) }}>
               <Pencil />
             </Button>
             <Button variant="ghost" size="icon-xs" aria-label={t.tasks.comments.delete} onClick={() => deleteComment.mutate(c.id)}>
@@ -46,8 +48,8 @@ function CommentItem({ c }: { c: TaskComment }) {
       </div>
       {editing ? (
         <div className="space-y-2">
-          {saved.pending && pendingText !== null && pendingText !== c.text && (
-            <DraftRestorePrompt draft={saved.pending} onRestore={() => { setDraft(pendingText); void saved.discard() }} onDiscard={() => void saved.discard()} />
+          {!promptDone && saved.pending && pendingText !== null && pendingText !== c.text && (
+            <DraftRestorePrompt draft={saved.pending} onRestore={() => { setDraft(pendingText); setPromptDone(true) }} onDiscard={() => void saved.discard()} />
           )}
           <div className="rounded-lg border px-3 py-2">
             <MarkdownField small value={draft} onChange={edit} autoFocus minHeight="4rem" />
@@ -115,6 +117,7 @@ export function TaskComments({ task }: { task: Task }) {
   const [text, setText] = useState('')
   const newDraft = useDraft('new_comment', taskId)
   const pendingText = newDraft.pending ? draftText(newDraft.pending) : null
+  const [newPromptDone, setNewPromptDone] = useState(false)
   const editNew = (value: string) => {
     setText(value)
     newDraft.update(JSON.stringify({ text: value }))
@@ -163,8 +166,8 @@ export function TaskComments({ task }: { task: Task }) {
           </Node>
           <p className="mb-2 text-sm font-medium">{t.tasks.comments.addTitle}</p>
           <div className="space-y-2 rounded-xl border p-3">
-            {newDraft.pending && pendingText?.trim() && pendingText !== text && (
-              <DraftRestorePrompt draft={newDraft.pending} onRestore={() => { setText(pendingText); void newDraft.discard() }} onDiscard={() => void newDraft.discard()} />
+            {!newPromptDone && newDraft.pending && pendingText?.trim() && pendingText !== text && (
+              <DraftRestorePrompt draft={newDraft.pending} onRestore={() => { setText(pendingText); setNewPromptDone(true) }} onDiscard={() => void newDraft.discard()} />
             )}
             <MarkdownField small value={text} onChange={editNew} minHeight="3.5rem" placeholder={t.tasks.comments.placeholder} />
             <div className="flex justify-end">

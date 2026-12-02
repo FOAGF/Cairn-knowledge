@@ -17,11 +17,29 @@ pub fn strip_fence(text: &str) -> &str {
             _ => inner,
         };
         // Only a fence that wraps everything: no other fence line may close it early.
-        if !inner.lines().any(|l| l.trim_start().starts_with("```")) {
+        if inner_blocks_closed(inner) {
             return inner.trim_matches(|c: char| c == '\n' || c == '\r');
         }
     }
     t
+}
+
+/// Whether the code blocks inside a wrapped reply are its own: each opens with a language
+/// (```` ```sh ````) and is closed by a bare fence. A bare fence outside them would close the
+/// wrapping one early, as in two separate code blocks with text between them.
+fn inner_blocks_closed(inner: &str) -> bool {
+    let mut open = false;
+    for line in inner.lines() {
+        let Some(rest) = line.trim_start().strip_prefix("```") else { continue };
+        let bare = rest.trim().is_empty();
+        match (open, bare) {
+            (true, true) => open = false,
+            (false, false) => open = true,
+            (false, true) => return false,
+            (true, false) => {}
+        }
+    }
+    !open
 }
 
 /// README "JSON shapes": the text between the first `{` and the last `}` (after stripping a
@@ -110,6 +128,14 @@ mod tests {
         assert_eq!(strip_fence("```\n# T\n\nbody\n```"), "# T\n\nbody");
         let inner = "# T\n\n```sh\nls\n```\n\nmore";
         assert_eq!(strip_fence(inner), inner);
+        // A wrapped page with its own code block is unwrapped.
+        assert_eq!(strip_fence(&format!("```markdown\n{inner}\n```")), inner);
+        // Two code blocks with text between them are not one wrapped reply.
+        let two = "```\nA\n```\nB\n```\nC\n```";
+        assert_eq!(strip_fence(two), two);
+        // An inner block left open: kept as it is.
+        let open = "```markdown\n# T\n```sh\nls\n```";
+        assert_eq!(strip_fence(open), open);
     }
 
     #[test]

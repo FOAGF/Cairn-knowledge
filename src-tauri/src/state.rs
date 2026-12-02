@@ -28,6 +28,11 @@ pub struct AppState {
 impl AppState {
     pub fn open(paths: DataPaths, secrets: Arc<dyn SecretStore>) -> Self {
         let mut notices = Vec::new();
+        // TC-9: an unreadable config.json sent this start to the default data folder.
+        if let Some(problem) = cairn_core::paths::take_config_problem() {
+            tracing::error!(problem, "config.json could not be read");
+            notices.push(problem);
+        }
         // NFR-REL-5: an import that stopped halfway is undone before the database opens.
         match startup::recover_interrupted_import(&paths) {
             Ok(true) => notices.push(startup::IMPORT_INTERRUPTED.to_string()),

@@ -79,8 +79,13 @@ export function useTasksByKeys(keys: string[]) {
   })
 }
 
+/** The labels query itself, for callers that must tell "still loading" from "no labels". */
+export function useTaskLabelsQuery() {
+  return useQuery({ queryKey: ['tasks', 'labels'], queryFn: () => commands.listTaskLabels() })
+}
+
 export function useTaskLabels(): string[] {
-  return useQuery({ queryKey: ['tasks', 'labels'], queryFn: () => commands.listTaskLabels() }).data ?? EMPTY_LABELS
+  return useTaskLabelsQuery().data ?? EMPTY_LABELS
 }
 
 export function useTaskComments(taskId: string | undefined): TaskComment[] {

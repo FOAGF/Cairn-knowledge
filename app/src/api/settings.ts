@@ -40,6 +40,7 @@ export const DEFAULT_SETTINGS: Settings = {
   knowledgeMode: null,
   externalRoot: null,
   switchBackupWarnGb: 2,
+  taskFilter: '',
 }
 
 /** The settings query itself, for callers that must tell "still loading" from real values. */

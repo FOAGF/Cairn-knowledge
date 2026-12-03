@@ -67,7 +67,7 @@ function CountsLine({ counts }: { counts: HomeCounts }) {
   const c = t.home.counts
   // `label` puts the bold number into its words.
   const items: { n: number; label: (num: ReactNode, n: number) => ReactNode; to: string; warn?: boolean }[] = [
-    { n: counts.active, label: c.active, to: '/tasks?status=active' },
+    { n: counts.active, label: c.active, to: '/tasks?status=in_progress&status=blocked' },
     { n: counts.blocked, label: c.blocked, to: '/tasks?status=blocked' },
     { n: counts.dueThisWeek, label: c.dueThisWeek, to: '/tasks?due=week' },
     { n: counts.overdue, label: c.overdue, to: '/tasks?due=overdue', warn: true },

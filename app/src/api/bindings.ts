@@ -2201,6 +2201,11 @@ export type Settings = {
 	externalRoot: string | null,
 	/**  FR-KN-EXT-9: every start warns when `switch-backups` is larger than this (GB, 1024³ bytes). */
 	switchBackupWarnGb: number | null,
+	/**
+	 *  FR-TASK-UI-1, D-103: the Tasks page's saved filter, as the page's URL query without the
+	 *  search text (e.g. `view=board&category=…&category=…`). Empty is the default filter.
+	 */
+	taskFilter: string,
 };
 
 /**  Only the fields that are `Some` change. For the model ids, an empty string clears the choice. */
@@ -2230,6 +2235,7 @@ export type SettingsPatch = {
 	backupKeep?: number | null,
 	welcomeDone?: boolean | null,
 	switchBackupWarnGb?: number | null,
+	taskFilter?: string | null,
 };
 
 /**  Both workers. Returned by `sidecar_status` and sent as an event whenever either changes. */

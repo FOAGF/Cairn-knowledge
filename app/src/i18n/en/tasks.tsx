@@ -15,13 +15,17 @@ export const tasks = {
     list: 'List',
     board: 'Board',
     search: 'Search tasks',
-    /** A filter's first choice, e.g. "Status: all". */
+    /** A filter with nothing ticked, e.g. "Status: all". */
     all: (filter: string) => `${filter}: all`,
-    active: 'Active (in progress + blocked)',
+    /** A filter with several values ticked, e.g. "Status: 2". */
+    picked: (filter: string, n: number) => `${filter}: ${n}`,
+    selectAll: 'Select all',
+    clearAll: 'Clear all',
     label: 'Label',
     due: 'Due',
     dueOptions: { overdue: 'Overdue', today: 'Due today', week: 'Due this week', none: 'No due date' },
-    clear: 'Clear',
+    useDefault: 'Use default filter',
+    defaultHint: 'No filters, sorted by due date, closed tasks hidden',
     sortBy: 'Sort by',
     sort: 'Sort:',
     sortOptions: { due: 'Due date', priority: 'Priority', created: 'Created', updated: 'Updated', key: 'Key' },

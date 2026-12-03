@@ -125,7 +125,7 @@ Words the translation needed beyond the approved list. They follow the same styl
 |---|---|---|
 | Ungrouped | 未分组 | |
 | Open (tasks not closed) | 未关闭 | |
-| Active (in progress + blocked) | 活跃 | Home and the task filter |
+| Active (in progress + blocked) | 活跃 | Home |
 | Properties | 属性 | |
 | Linked tasks / Unlink (page ↔ task) | 关联任务 / 取消关联 | |
 | Mentioned in / Used in | 被提及于 / 使用位置 | |

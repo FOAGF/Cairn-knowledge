@@ -107,6 +107,9 @@ pub struct Settings {
     pub external_root: Option<String>,
     /// FR-KN-EXT-9: every start warns when `switch-backups` is larger than this (GB, 1024³ bytes).
     pub switch_backup_warn_gb: f32,
+    /// FR-TASK-UI-1, D-103: the Tasks page's saved filter, as the page's URL query without the
+    /// search text (e.g. `view=board&category=…&category=…`). Empty is the default filter.
+    pub task_filter: String,
 }
 
 /// Default of [`Settings::duplicate_score`].
@@ -161,6 +164,7 @@ impl Default for Settings {
             knowledge_mode: None,
             external_root: None,
             switch_backup_warn_gb: DEFAULT_SWITCH_BACKUP_WARN_GB,
+            task_filter: String::new(),
         }
     }
 }
@@ -195,6 +199,7 @@ pub struct SettingsPatch {
     pub backup_keep: Option<u32>,
     pub welcome_done: Option<bool>,
     pub switch_backup_warn_gb: Option<f32>,
+    pub task_filter: Option<String>,
 }
 
 fn load_rows(conn: &Connection) -> Result<HashMap<String, Value>> {
@@ -264,6 +269,7 @@ pub fn get(conn: &Connection) -> Result<Settings> {
         knowledge_mode: field(&rows, KNOWLEDGE_MODE, d.knowledge_mode),
         external_root: field(&rows, EXTERNAL_ROOT, d.external_root),
         switch_backup_warn_gb: field(&rows, "switchBackupWarnGb", d.switch_backup_warn_gb),
+        task_filter: field(&rows, "taskFilter", d.task_filter),
     })
 }
 
@@ -481,6 +487,9 @@ pub fn update(db: &mut Db, patch: SettingsPatch) -> Result<Settings> {
         if let Some(v) = patch.switch_backup_warn_gb {
             put(tx, "switchBackupWarnGb", v)?;
         }
+        if let Some(v) = &patch.task_filter {
+            put(tx, "taskFilter", v)?;
+        }
         get(tx)
     })
 }
@@ -526,6 +535,16 @@ mod tests {
     fn defaults_when_empty() {
         let (_d, db) = open();
         assert_eq!(get(db.conn()).unwrap(), Settings::default());
+    }
+
+    #[test]
+    fn task_filter_is_kept_as_given() {
+        let (_d, mut db) = open();
+        let q = "view=board&category=a&category=b&label=x%2Cy";
+        let s = update(&mut db, SettingsPatch { task_filter: Some(q.into()), ..patch() }).unwrap();
+        assert_eq!(s.task_filter, q);
+        let s = update(&mut db, SettingsPatch { task_filter: Some(String::new()), ..patch() }).unwrap();
+        assert_eq!(s.task_filter, "");
     }
 
     #[test]

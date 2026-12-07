@@ -255,7 +255,7 @@ export function PageView({ pageId }: { pageId: string }) {
             {editing ? (
               <TitleField title={edit.title} onChange={setTitle} />
             ) : (
-              <h1 className="text-2xl font-semibold tracking-tight">{page.title}</h1>
+              <h1 className="selectable text-2xl font-semibold tracking-tight">{page.title}</h1>
             )}
             {!editing && (
               <div className="flex flex-wrap items-center gap-2">

@@ -134,7 +134,7 @@ export function MessageView({ message, web }: { message: ChatMessage; web?: bool
           {message.attachment && <FileChip name={message.attachment.name} size={message.attachment.size} kind={message.attachment.kind} />}
           {message.text && (
             <div className="rounded-2xl rounded-br-md bg-tint-blue px-4 py-2.5 text-tint-blue-fg">
-              <p className="whitespace-pre-wrap break-words text-sm">
+              <p className="selectable whitespace-pre-wrap break-words text-sm">
                 <MentionText text={message.text} />
               </p>
               {web && (

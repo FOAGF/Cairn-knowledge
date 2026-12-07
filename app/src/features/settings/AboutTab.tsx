@@ -36,7 +36,7 @@ export function AboutTab() {
         {rows.map((r) => (
           <div key={r.label} className="contents">
             <dt className="text-muted-foreground">{r.label}</dt>
-            <dd className="min-w-0 break-all tabular-nums" data-testid={r.testId}>
+            <dd className="selectable min-w-0 break-all tabular-nums" data-testid={r.testId}>
               {r.value}
             </dd>
           </div>

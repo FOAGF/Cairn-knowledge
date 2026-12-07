@@ -40,6 +40,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
       toastOptions={{
         classNames: {
           toast: "cn-toast",
+          // NFR-UX-5: an error's text can be selected and copied.
+          title: "selectable",
+          description: "selectable",
         },
         closeButtonAriaLabel: t.shared.ui.closeToast,
       }}

@@ -43,7 +43,7 @@ export function GlossaryDetail({
       <div className="rounded-2xl border bg-card p-6 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-2xl font-semibold tracking-tight">{entry.term}</h2>
+            <h2 className="selectable text-2xl font-semibold tracking-tight">{entry.term}</h2>
             <div className="mt-1.5 flex flex-wrap items-center gap-2">
               <ScopeLabel categoryId={entry.categoryId} />
               {entry.overridesId && (
@@ -67,7 +67,7 @@ export function GlossaryDetail({
         <div className="mt-5 space-y-5">
           {entry.otherNames.length > 0 && (
             <Prop label={t.glossary.otherNames}>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="selectable flex flex-wrap gap-1.5">
                 {entry.otherNames.map((n) => (
                   <TagChip key={n} tag={n} tint="slate" />
                 ))}
@@ -75,7 +75,7 @@ export function GlossaryDetail({
             </Prop>
           )}
           <Prop label={t.glossary.detail.description}>
-            <p className="whitespace-pre-line text-sm leading-relaxed">{entry.description || <span className="text-muted-foreground italic">{t.glossary.detail.noDescription}</span>}</p>
+            <p className="selectable whitespace-pre-line text-sm leading-relaxed">{entry.description || <span className="text-muted-foreground italic">{t.glossary.detail.noDescription}</span>}</p>
           </Prop>
           <Prop label={t.glossary.detail.related}>
             {related.length === 0 ? (

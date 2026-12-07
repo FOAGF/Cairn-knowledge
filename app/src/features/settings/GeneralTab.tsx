@@ -137,7 +137,7 @@ export function GeneralTab() {
           >
             <code className="flex items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-xs">
               <Folder className="size-3.5 text-muted-foreground" />
-              {folder?.current ?? '…'}
+              <span className="selectable">{folder?.current ?? '…'}</span>
             </code>
             <Button variant="outline" disabled={!folder} onClick={() => (folder?.canChange ? setDialogOpen(true) : toast.info(g.folderChangeInDev))}>
               {g.changeFolder}

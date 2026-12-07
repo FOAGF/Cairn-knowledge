@@ -176,6 +176,15 @@
     }
   body {
     @apply bg-background text-foreground;
+    /* NFR-UX-5, D-104: the interface can't be selected, like a desktop app; content opts in with
+       `.selectable` (and Markdown, below). WebKit carries `none` into editable areas too, so the
+       text boxes and the editors opt back in. */
+    -webkit-user-select: none;
+    user-select: none;
+    }
+  input, textarea, .cm-editor {
+    -webkit-user-select: text;
+    user-select: text;
     }
   button:not(:disabled), [role="button"]:not(:disabled) {
     cursor: pointer;
@@ -216,6 +225,14 @@
    Rendered Markdown (knowledge pages, task descriptions, comments, chat)
    ------------------------------------------------------------------------ */
 @layer components {
+  /* NFR-UX-5, D-104: text that can be selected. The no-op transform makes WebKit highlight only
+     the selected text: without it, it also fills the space around the lines, up to the edge of
+     the box or the window. */
+  .selectable, .markdown-body {
+    -webkit-user-select: text;
+    user-select: text;
+    transform: translate(0);
+  }
   .markdown-body {
     @apply text-[0.95rem] leading-7 break-words;
   }
@@ -232,7 +249,9 @@
   .markdown-body a:not([class]) { @apply text-primary underline-offset-2 hover:underline; }
   .markdown-body strong { @apply font-semibold; }
   .markdown-body code { @apply rounded bg-muted px-1.5 py-0.5 font-mono text-[0.85em] text-tint-purple-fg; }
-  .markdown-body pre { @apply my-4 overflow-x-auto rounded-xl bg-muted p-4 text-sm leading-6; }
+  /* Long lines wrap (indentation kept) instead of scrolling sideways: the window's scrollbars are
+     hidden until hovered, so a scrolling block looked cut off. A long word or URL breaks anywhere. */
+  .markdown-body pre { @apply my-4 rounded-xl bg-muted p-4 text-sm leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]; }
   .markdown-body pre code { @apply bg-transparent p-0 text-foreground; }
   /* D-63: a centred formula wider than the page scrolls sideways instead of overflowing. */
   .markdown-body .katex-display { @apply my-4 overflow-x-auto overflow-y-hidden py-1; }

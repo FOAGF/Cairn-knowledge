@@ -242,7 +242,7 @@ export default function TaskDetailPage() {
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex items-center gap-2.5 text-sm">
             <TaskTypeIcon type={task.type} />
-            <span className="font-mono text-muted-foreground">{task.key}</span>
+            <span className="selectable font-mono text-muted-foreground">{task.key}</span>
             <StatusDropdown task={task} />
             {category && (
               <span className="inline-flex items-center gap-1.5 text-muted-foreground">

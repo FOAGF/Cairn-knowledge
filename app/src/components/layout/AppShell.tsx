@@ -20,6 +20,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { PendingPageDialog } from '@/features/creation/PendingPage'
 import { installPendingPage } from '@/features/creation/pending'
+import { useRememberKnowledge } from '@/features/knowledge/remember'
 import { KnowledgeSwitchDialog } from '@/features/storage/KnowledgeSwitchDialog'
 import { ModeChooser } from '@/features/storage/ModeChooser'
 import { SwitchBackupWarning } from '@/features/storage/SwitchBackupWarning'
@@ -90,6 +91,8 @@ export function AppShell() {
   useLlmDeltaSync()
   useKnowledgeProgressSync()
   useSearchModelDoneToasts()
+  // D-106: the Knowledge tab leads back to the last Knowledge screen.
+  useRememberKnowledge()
   // FR-KN-EXT-7: until the knowledge mode is chosen (a new data folder), the window shows only the choice.
   const knowledgeMode = useSettingsQuery().data?.knowledgeMode
   const choosing = isTauri() && knowledgeMode === null

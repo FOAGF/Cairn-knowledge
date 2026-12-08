@@ -4,7 +4,7 @@
 // nests them, and a group's tick covers the groups inside it. *New page* on a category or a group
 // starts a draft written by hand there, which the tree shows in its place (FR-KN-ED-15).
 import { Check, CheckSquare, ChevronDown, ChevronRight, FilePenLine, FilePlus2, FileText, FolderInput, FolderOpen, FolderPlus, MoreHorizontal, Pencil, Search, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { CategoryDot } from '@/components/shared/tint'
 import { Button } from '@/components/ui/button'
@@ -24,6 +24,7 @@ import { DRAFT_PATH } from '@/store/creation'
 import { DraftBadge } from './DraftView'
 import type { GroupDialogState } from './GroupDialogs'
 import { childGroups, groupAndInside } from './groupTree'
+import { panel } from './remember'
 import type { PageFilters } from './utils'
 import { useCategoryList } from '@/api/categories'
 
@@ -140,7 +141,15 @@ export function KnowledgeTree({
   const draftGroup = useAppStore((s) => (isTreeDraft(s) ? (s.draft!.groupId ?? null) : null))
   const k = useT().knowledge
   const tr = k.tree
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+  // D-106: folded groups and the scroll position stay as they were left, while the app runs.
+  const [collapsed, setCollapsed] = useState(() => panel.collapsed)
+  useEffect(() => {
+    panel.collapsed = collapsed
+  }, [collapsed])
+  const scroller = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = panel.treeScroll
+  }, [])
   const toggle = (id: string) =>
     setCollapsed((c) => {
       const n = new Set(c)
@@ -214,7 +223,11 @@ export function KnowledgeTree({
 
       {/* Out to the panel's edges: WebKitGTK's scroll bar is drawn over the content, and the panel's
           padding keeps it clear of the buttons at the right of each category. */}
-      <div className="-mx-3 max-h-[calc(100vh-24rem)] min-h-40 space-y-1 overflow-y-auto border-t px-3 pt-3">
+      <div
+        ref={scroller}
+        onScroll={(e) => (panel.treeScroll = e.currentTarget.scrollTop)}
+        className="-mx-3 max-h-[calc(100vh-24rem)] min-h-40 space-y-1 overflow-y-auto border-t px-3 pt-3"
+      >
         {shownCategories.map((category) => {
           const projGroups = groups.filter((g) => g.categoryId === category.id)
           const projPages = pages.filter((p) => p.categoryId === category.id)

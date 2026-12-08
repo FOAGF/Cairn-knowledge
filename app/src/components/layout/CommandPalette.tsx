@@ -16,6 +16,7 @@ import {
   CommandList,
   CommandSeparator,
 } from '@/components/ui/command'
+import { type BackState, useKnowledgeLink } from '@/features/knowledge/remember'
 import { useT } from '@/i18n'
 import { useAppStore } from '@/store'
 import { useSettled } from '@/lib/useSettled'
@@ -69,6 +70,8 @@ export function CommandPalette() {
   const glossary = useGlossary().data
   const matches = (label: string) => !q.trim() || label.toLowerCase().includes(q.trim().toLowerCase())
   const navigate = useNavigate()
+  // D-106: back to the last Knowledge screen, as the Knowledge tab.
+  const knowledge = useKnowledgeLink()
   const t = useT()
   const p = t.layout.palette
 
@@ -83,10 +86,10 @@ export function CommandPalette() {
     return () => window.removeEventListener('keydown', onKey)
   }, [setOpen])
 
-  const go = (to: string) => {
+  const go = (to: string, state?: BackState) => {
     setOpen(false)
     setQ('')
-    navigate(to)
+    navigate(to, { state })
   }
 
   const actions: { label: string; icon: React.ReactNode; to: string }[] = [
@@ -94,9 +97,9 @@ export function CommandPalette() {
     { label: p.newPage, icon: <FilePlus2 />, to: '/knowledge/new' },
     { label: p.askAssistant, icon: <MessageSquareText />, to: '/assistant' },
   ].filter((a) => matches(a.label))
-  const nav: { label: string; icon: React.ReactNode; to: string }[] = [
+  const nav: { label: string; icon: React.ReactNode; to: string; state?: BackState }[] = [
     { label: t.common.nav.home, icon: <House />, to: '/' },
-    { label: t.common.nav.knowledge, icon: <BookOpen />, to: '/knowledge' },
+    { label: t.common.nav.knowledge, icon: <BookOpen />, ...knowledge },
     { label: t.common.nav.tasks, icon: <CircleCheckBig />, to: '/tasks' },
     { label: t.common.nav.categories, icon: <FolderKanban />, to: '/categories' },
     { label: t.common.nav.glossary, icon: <BookA />, to: '/glossary' },
@@ -182,7 +185,7 @@ export function CommandPalette() {
               <CommandSeparator />
               <CommandGroup heading={p.goTo}>
                 {nav.map((a) => (
-                  <CommandItem key={a.to} value={`go ${a.label}`} onSelect={() => go(a.to)}>
+                  <CommandItem key={a.label} value={`go ${a.label}`} onSelect={() => go(a.to, a.state)}>
                     {a.icon} {a.label}
                   </CommandItem>
                 ))}

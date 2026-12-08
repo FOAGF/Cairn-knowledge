@@ -1,7 +1,7 @@
 // Knowledge screens: tree + overview + page view (docs/requirements.md §5).
 // Serves /knowledge, /knowledge/:pageId and /knowledge/draft (a draft written by hand, FR-KN-ED-15).
 import { BookOpen, ChevronDown, FileDown, FilePlus2, FileUp, FolderInput, FolderOutput, ScanSearch } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -19,6 +19,7 @@ import { PageBulkBar } from './PageBulkBar'
 import { ExportFolderDialog, ImportFolderDialog } from './MarkdownFolderDialogs'
 import { DraftView } from './DraftView'
 import { PageView } from './PageView'
+import { panel } from './remember'
 import { toPageFilter, type PageFilters } from './utils'
 import { cn } from '@/lib/utils'
 
@@ -30,7 +31,11 @@ export default function KnowledgePage({ draft }: { draft?: boolean }) {
   const { mutate: createGroup } = useCreateGroup()
   const { mutate: updateGroup } = useUpdateGroup()
   const { mutate: deleteGroup } = useDeleteGroup()
-  const [local, setLocal] = useState({ query: '', tag: '', notChecked: false, showArchived: false })
+  // D-106: the left panel's search and filters stay as they were left, while the app runs.
+  const [local, setLocal] = useState(() => panel.filters)
+  useEffect(() => {
+    panel.filters = local
+  }, [local])
   const [dialog, setDialog] = useState<GroupDialogState>(null)
   const [folderDialog, setFolderDialog] = useState<'import' | 'export' | null>(null)
   const external = useIsExternal()

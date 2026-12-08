@@ -105,6 +105,18 @@ pub(super) fn add_link(
     Ok(link)
 }
 
+pub(super) fn link_roles(conn: &Connection) -> Result<LinkRoles> {
+    let ids = |sql: &str| -> Result<Vec<String>> {
+        let mut stmt = conn.prepare(sql)?;
+        let rows = stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<Vec<String>>>()?;
+        Ok(rows)
+    };
+    Ok(LinkRoles {
+        with_parent: ids("SELECT DISTINCT to_task_id FROM task_links WHERE type = 'parent' ORDER BY 1")?,
+        with_subtasks: ids("SELECT DISTINCT from_task_id FROM task_links WHERE type = 'parent' ORDER BY 1")?,
+    })
+}
+
 pub(super) fn remove_link(conn: &Connection, id: &str) -> Result<()> {
     let n = conn.execute("DELETE FROM task_links WHERE id = ?1", [id])?;
     if n == 0 {

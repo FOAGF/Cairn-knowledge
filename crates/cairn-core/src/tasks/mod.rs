@@ -340,6 +340,23 @@ pub(crate) fn create_in(conn: &Connection, input: NewTask, st: &Stamp) -> Result
     Ok(task)
 }
 
+/// Creates a task and its links in one go (UI-TASK-1, D-105): a link that breaks a rule
+/// (FR-TASK-LN-4) refuses the whole creation, so no task is left half-linked and its key is not used.
+pub fn create_with_links(db: &mut Db, input: NewTask, new_links: Vec<NewTaskLink>) -> Result<Task> {
+    db.tx(|tx| {
+        let task = create_in(tx, input, &Stamp::now())?;
+        for l in &new_links {
+            let (ty, from, to) = match l.kind {
+                NewLinkKind::Relates => (TaskLinkType::Relates, &task.id, &l.task_id),
+                NewLinkKind::ParentOf => (TaskLinkType::Parent, &task.id, &l.task_id),
+                NewLinkKind::SubtaskOf => (TaskLinkType::Parent, &l.task_id, &task.id),
+            };
+            links::add_link(tx, ty, from, to)?;
+        }
+        Ok(task)
+    })
+}
+
 /// Applies `patch` (only given fields). Validates title and due date format.
 pub fn update(db: &mut Db, id: &str, patch: TaskPatch) -> Result<Task> {
     db.tx(|tx| update_in(tx, id, patch, &Stamp::now()))
@@ -650,6 +667,11 @@ pub fn add_link(
     to_task_id: &str,
 ) -> Result<TaskLink> {
     db.tx(|tx| links::add_link(tx, link_type, from_task_id, to_task_id))
+}
+
+/// FR-TASK-LN-4: the tasks that have a parent, and those that have sub-tasks.
+pub fn link_roles(conn: &Connection) -> Result<LinkRoles> {
+    links::link_roles(conn)
 }
 
 pub fn remove_link(db: &mut Db, id: &str) -> Result<()> {

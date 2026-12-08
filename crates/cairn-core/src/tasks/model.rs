@@ -193,6 +193,33 @@ pub struct TaskFilter {
     pub limit: Option<u32>,
 }
 
+/// A link chosen in the New task dialog (UI-TASK-1, D-105), seen from the new task.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum NewLinkKind {
+    Relates,
+    /// The new task is the parent of `task_id`.
+    ParentOf,
+    /// The new task is a sub-task of `task_id`.
+    SubtaskOf,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct NewTaskLink {
+    pub kind: NewLinkKind,
+    pub task_id: String,
+}
+
+/// Which tasks already have a parent and which have sub-tasks, so a link picker can leave out the
+/// tasks a parent / sub-task link would be refused for (FR-TASK-LN-4).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkRoles {
+    pub with_parent: Vec<String>,
+    pub with_subtasks: Vec<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskLinkType {

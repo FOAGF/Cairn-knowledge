@@ -3,12 +3,14 @@
 // invalidate anything themselves. Errors from mutations are shown as toasts (client.ts).
 //
 // Query keys: ['tasks', 'list', filter] · ['tasks', 'get', idOrKey] · ['tasks', 'byKeys', keys]
-// · ['tasks', 'labels'] · ['tasks', 'comments' | 'links' | 'versions' | 'summary', taskId] · ['activity', limit]
+// · ['tasks', 'labels'] · ['tasks', 'linkRoles'] · ['tasks', 'comments' | 'links' | 'versions' | 'summary', taskId] · ['activity', limit]
 import { useMutation, useQuery } from '@tanstack/react-query'
 import {
   type ActivityEvent,
   commands,
+  type LinkRoles,
   type NewTask,
+  type NewTaskLink,
   type Task,
   type TaskComment,
   type TaskFilter,
@@ -24,7 +26,10 @@ export type {
   ActivityEvent,
   CompletionSummary,
   DueFilter,
+  LinkRoles,
+  NewLinkKind,
   NewTask,
+  NewTaskLink,
   Priority,
   Task,
   TaskComment,
@@ -143,6 +148,18 @@ export function fetchAllTasks(): Promise<Task[]> {
 
 export function useCreateTask() {
   return useMutation({ mutationFn: (input: NewTask) => commands.createTask(input) })
+}
+
+/** UI-TASK-1, D-105: a new task with its links, all or nothing; a refused link shows as a toast. */
+export function useCreateTaskWithLinks() {
+  return useMutation({ mutationFn: ({ input, links }: { input: NewTask; links: NewTaskLink[] }) => commands.createTaskWithLinks(input, links) })
+}
+
+const NO_ROLES: LinkRoles = { withParent: [], withSubtasks: [] }
+
+/** FR-TASK-LN-4: which tasks have a parent and which have sub-tasks (for the link picker). */
+export function useLinkRoles(): LinkRoles {
+  return useQuery({ queryKey: ['tasks', 'linkRoles'], queryFn: () => commands.taskLinkRoles() }).data ?? NO_ROLES
 }
 
 /** Only the given fields change. `dueDate: ''` clears the due date. */

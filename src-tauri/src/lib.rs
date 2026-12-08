@@ -75,6 +75,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::tasks::add_task_comment,
             commands::tasks::update_task_comment,
             commands::tasks::delete_task_comment,
+            commands::tasks::create_task_with_links,
+            commands::tasks::task_link_roles,
             commands::tasks::add_task_link,
             commands::tasks::remove_task_link,
             commands::tasks::dev_seed_tasks,

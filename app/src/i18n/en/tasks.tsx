@@ -109,6 +109,23 @@ export const tasks = {
     subtaskOf: 'Is sub-task of (the picked task becomes the parent)',
     search: 'Search by key or title',
     noTasks: 'No matching tasks.',
+    /** FR-TASK-LN-4: why a picked link can't be made. `key` may be `theNewTask`. */
+    problem: {
+      hasParent: (key: string) => `${key} already has a parent task.`,
+      hasSubtasks: (key: string) => `${key} has sub-tasks, so it can’t become a sub-task.`,
+      isSubtask: (key: string) => `${key} is a sub-task itself, and sub-tasks can’t have sub-tasks.`,
+    },
+    theNewTask: 'The new task',
+    fixLinks: 'Remove the links marked red to create the task.',
+    newDescription: 'Link the new task to any task, including tasks in other categories.',
+    addSubtask: 'Add sub-task',
+    /** A chosen link in the New task dialog, seen from the new task. */
+    chip: {
+      relates: (key: string) => `Relates to ${key}`,
+      parentOf: (key: string) => `Parent of ${key}`,
+      subtaskOf: (key: string) => `Sub-task of ${key}`,
+    },
+    removeChip: (key: string) => `Don’t link ${key}`,
     pageTitle: 'Link a knowledge page',
     pageDescription: (key: string) => `Pick a page related to ${key}.`,
     searchPages: 'Search pages',
@@ -130,6 +147,8 @@ export const tasks = {
     titlePlaceholder: 'What needs to be done?',
     create: 'Create task',
     created: (key: string) => `Created ${key}`,
+    /** D-105: the links field. */
+    links: 'Task links',
   },
   history: {
     /** An empty value before or after a change. */

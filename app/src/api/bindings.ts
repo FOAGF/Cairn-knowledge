@@ -75,6 +75,10 @@ export const commands = {
 	addTaskComment: (taskId: string, text: string) => __TAURI_INVOKE<TaskComment>("add_task_comment", { taskId, text }),
 	updateTaskComment: (id: string, text: string) => __TAURI_INVOKE<TaskComment>("update_task_comment", { id, text }),
 	deleteTaskComment: (id: string) => __TAURI_INVOKE<null>("delete_task_comment", { id }),
+	/**  UI-TASK-1, D-105: a new task with the links chosen in the dialog, all or nothing. */
+	createTaskWithLinks: (input: NewTask, links: NewTaskLink[]) => __TAURI_INVOKE<Task>("create_task_with_links", { input, links }),
+	/**  FR-TASK-LN-4: the tasks that have a parent and those that have sub-tasks, for the link picker. */
+	taskLinkRoles: () => __TAURI_INVOKE<LinkRoles>("task_link_roles"),
 	addTaskLink: (linkType: TaskLinkType, fromTaskId: string, toTaskId: string) => __TAURI_INVOKE<TaskLink>("add_task_link", { linkType, fromTaskId, toTaskId }),
 	removeTaskLink: (id: string) => __TAURI_INVOKE<null>("remove_task_link", { id }),
 	/**  Debug builds only: inserts the prototype's sample tasks where missing. */
@@ -1457,6 +1461,15 @@ export type LinkKind =
 /**  Task ↔ page. */
 "page";
 
+/**
+ *  Which tasks already have a parent and which have sub-tasks, so a link picker can leave out the
+ *  tasks a parent / sub-task link would be refused for (FR-TASK-LN-4).
+ */
+export type LinkRoles = {
+	withParent: string[],
+	withSubtasks: string[],
+};
+
 export type LinkTo = {
 	kind: LinkKind,
 	/**  The task or page id. */
@@ -1684,6 +1697,13 @@ export type NewGroupName = {
 	description: string,
 };
 
+/**  A link chosen in the New task dialog (UI-TASK-1, D-105), seen from the new task. */
+export type NewLinkKind = "relates" | 
+/**  The new task is the parent of `task_id`. */
+"parentOf" | 
+/**  The new task is a sub-task of `task_id`. */
+"subtaskOf";
+
 export type NewMessage = {
 	role: ChatRole,
 	text: string,
@@ -1743,6 +1763,11 @@ export type NewTask = {
 	priority?: Priority | null,
 	labels?: string[] | null,
 	dueDate?: string | null,
+};
+
+export type NewTaskLink = {
+	kind: NewLinkKind,
+	taskId: string,
 };
 
 /**  What the card shows. A missing or damaged file is "nothing fetched yet". */

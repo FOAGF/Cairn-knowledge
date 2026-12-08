@@ -634,6 +634,40 @@ fn comments_crud() {
 // ------------------------------------------------------------ links
 
 #[test]
+fn a_task_is_created_with_its_links_or_not_at_all() {
+    let mut e = env();
+    let a = e.a.clone();
+    let (p, r, s) = (e.new_task(&a, "parent"), e.new_task(&a, "related"), e.new_task(&a, "sub"));
+    let new = |title: &str| NewTask { category_id: a.clone(), title: title.into(), ..Default::default() };
+    let link = |kind, t: &Task| NewTaskLink { kind, task_id: t.id.clone() };
+    let t = create_with_links(
+        &mut e.db,
+        new("new"),
+        vec![link(NewLinkKind::SubtaskOf, &p), link(NewLinkKind::Relates, &r)],
+    )
+    .unwrap();
+    let ls = links(e.db.conn(), &t.id).unwrap();
+    assert_eq!(ls.len(), 2);
+    assert!(ls.iter().any(|l| l.link_type == TaskLinkType::Parent && l.from_task_id == p.id && l.to_task_id == t.id));
+    let roles = link_roles(e.db.conn()).unwrap();
+    assert_eq!(roles.with_parent, vec![t.id.clone()]);
+    assert_eq!(roles.with_subtasks, vec![p.id.clone()]);
+
+    // The new task can't be the parent of a task that already has one: nothing is created, and
+    // the key is not used up.
+    assert!(conflict(create_with_links(&mut e.db, new("refused"), vec![link(NewLinkKind::ParentOf, &t)])).contains("already has a parent"));
+    // A sub-task can't be a parent (one level only), and an unknown task refuses too.
+    assert!(invalid(create_with_links(&mut e.db, new("refused"), vec![link(NewLinkKind::SubtaskOf, &t)])).contains("one level"));
+    assert!(matches!(
+        create_with_links(&mut e.db, new("refused"), vec![NewTaskLink { kind: NewLinkKind::Relates, task_id: "nope".into() }]),
+        Err(CoreError::NotFound { .. })
+    ));
+    let next = create_with_links(&mut e.db, new("next"), vec![link(NewLinkKind::ParentOf, &s)]).unwrap();
+    assert_eq!(next.key, "AAA-5");
+    assert_eq!(links(e.db.conn(), &s.id).unwrap().len(), 1);
+}
+
+#[test]
 fn relates_links_are_symmetric_and_unique() {
     let mut e = env();
     let a = e.a.clone();

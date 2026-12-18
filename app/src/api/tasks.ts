@@ -3,8 +3,8 @@
 // invalidate anything themselves. Errors from mutations are shown as toasts (client.ts).
 //
 // Query keys: ['tasks', 'list', filter] · ['tasks', 'get', idOrKey] · ['tasks', 'byKeys', keys]
-// · ['tasks', 'labels'] · ['tasks', 'linkRoles'] · ['tasks', 'comments' | 'links' | 'versions' | 'summary', taskId] · ['activity', limit]
-import { useMutation, useQuery } from '@tanstack/react-query'
+// · ['tasks', 'labels'] · ['tasks', 'linkRoles'] · ['tasks', 'duplicates', input, score] · ['tasks', 'comments' | 'links' | 'versions' | 'summary', taskId] · ['activity', limit]
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import {
   type ActivityEvent,
   commands,
@@ -13,6 +13,7 @@ import {
   type NewTaskLink,
   type Task,
   type TaskComment,
+  type TaskDuplicateInput,
   type TaskFilter,
   type TaskLink,
   type TaskLinkType,
@@ -21,6 +22,7 @@ import {
   type TaskVersion,
 } from './bindings'
 import { queryClient } from './client'
+import { useSettings } from './settings'
 
 export type {
   ActivityEvent,
@@ -160,6 +162,21 @@ const NO_ROLES: LinkRoles = { withParent: [], withSubtasks: [] }
 /** FR-TASK-LN-4: which tasks have a parent and which have sub-tasks (for the link picker). */
 export function useLinkRoles(): LinkRoles {
   return useQuery({ queryKey: ['tasks', 'linkRoles'], queryFn: () => commands.taskLinkRoles() }).data ?? NO_ROLES
+}
+
+/**
+ * FR-TASK-DU-1: existing tasks similar to one that isn't created yet. Nothing is asked without a
+ * title; the last answer stays while the next one is on its way.
+ */
+export function useTaskDuplicates(input: TaskDuplicateInput) {
+  // In the key, so the "likely" marks follow a change of the score in Settings.
+  const likelyAt = useSettings().taskDuplicateScore
+  return useQuery({
+    queryKey: ['tasks', 'duplicates', input, likelyAt],
+    queryFn: () => commands.findTaskDuplicates(input),
+    enabled: !!input.title && !!input.categoryId,
+    placeholderData: keepPreviousData,
+  })
 }
 
 /** Only the given fields change. `dueDate: ''` clears the due date. */

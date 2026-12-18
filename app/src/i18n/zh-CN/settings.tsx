@@ -302,10 +302,13 @@ export const settings: Messages['settings'] = {
     largeFileHint: '导入大于此大小的文件前提醒（FR-KN-UP-2）。',
     mb: 'MB',
     duplicatesTitle: '重复',
-    duplicatesDescription: '保存或检查页面时进行的重复检查（FR-KN-DU-1）',
+    duplicatesDescription: '保存或检查页面时（FR-KN-DU-1）以及创建任务时（FR-TASK-DU-1）进行的重复检查',
     sameTopic: '可能是同一主题',
     sameTopicHint:
       '相似度达到或超过此值（0 到 1）的页面会标记为“可能是同一主题”，其余显示为“相关”。相似度来自搜索模型，因此只有页面编入索引后才会生效。',
+    sameTask: '可能是同一任务',
+    sameTaskHint:
+      '创建任务时，相似度达到或超过此值（0 到 1）的已有任务会标记为“可能是同一任务”。任务文字较短，密切相关的任务得分可能与真正重复的任务一样高。',
     scoreInvalid: '请输入大于 0 且小于 1 的数。',
     atOnce: '同时检查的页面数',
     atOnceHint: '在“检查所有未检查的页面”中，同时检查这么多页面（1 到 20）。越多越快，但会同时向你的模型发送更多请求。默认 5。',

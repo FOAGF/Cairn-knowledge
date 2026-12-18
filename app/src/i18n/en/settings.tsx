@@ -331,10 +331,13 @@ export const settings = {
     largeFileHint: 'Warn before importing a file bigger than this (FR-KN-UP-2).',
     mb: 'MB',
     duplicatesTitle: 'Duplicates',
-    duplicatesDescription: 'The duplicate check when a page is saved or checked (FR-KN-DU-1)',
+    duplicatesDescription: 'The duplicate check when a page is saved or checked (FR-KN-DU-1) and when a task is created (FR-TASK-DU-1)',
     sameTopic: 'Likely the same topic',
     sameTopicHint:
       'Pages at or above this similarity (0 to 1) are marked “Likely the same topic”; the others are shown as “Related”. Similarity comes from the search model, so it only counts once pages are indexed.',
+    sameTask: 'Likely the same task',
+    sameTaskHint:
+      'When a task is created, existing tasks at or above this similarity (0 to 1) are marked “Likely the same task”. Tasks are short, so closely related ones can score as high as a true duplicate.',
     scoreInvalid: 'Enter a number above 0 and below 1.',
     atOnce: 'Pages checked at once',
     atOnceHint:

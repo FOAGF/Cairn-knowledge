@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use cairn_core::checks::{self, CheckReport, DuplicateHit};
+use cairn_core::checks::{self, CheckReport, DuplicateHit, TaskDuplicateHit};
 use cairn_core::Db;
 use cairn_core::glossary;
 use cairn_core::knowledge;
@@ -15,6 +15,7 @@ use cairn_core::categories;
 use cairn_core::prompts::{self, GroupLine, ModelRole};
 use cairn_core::search::{self, SearchKind, SearchQuery};
 use cairn_core::settings;
+use cairn_core::tasks;
 use cairn_core::vectors::{self, MeaningHit};
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -238,6 +239,117 @@ pub async fn find_duplicates(
     });
     state
         .with_db(move |db| duplicate_report(db, &input, embedded))
+        .await
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskDuplicateInput {
+    pub category_id: String,
+    pub title: String,
+    pub description: String,
+    /// Tasks not to list: those already chosen as links of the new task.
+    pub exclude_task_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskDuplicateReport {
+    pub hits: Vec<TaskDuplicateHit>,
+    /// How far the index is (FR-RAG-IX-6); `unavailable` = keyword fallback.
+    pub meaning: MeaningStatus,
+}
+
+fn task_filter() -> SearchQuery {
+    SearchQuery {
+        text: String::new(),
+        kinds: Some(vec![SearchKind::Task]),
+        include_closed: Some(true),
+        limit: Some(CANDIDATES),
+        ..SearchQuery::default()
+    }
+}
+
+/// As [`duplicate_report`], for a new task: similar tasks from the vectors of its pieces, or,
+/// when the index can't answer yet, tasks sharing words with the title.
+fn task_duplicate_report(
+    db: &Db,
+    input: &TaskDuplicateInput,
+    embedded: Result<Vec<Vec<f32>>, NoMeaning>,
+) -> cairn_core::Result<TaskDuplicateReport> {
+    let conn = db.conn();
+    let status = vectors::status(conn)?;
+    let report = |ranked: Vec<(String, f32, bool)>, problem: Option<NoMeaning>| -> cairn_core::Result<TaskDuplicateReport> {
+        let mut hits = Vec::with_capacity(ranked.len());
+        for (id, score, likely) in ranked {
+            hits.push(TaskDuplicateHit {
+                task: tasks::get(conn, &id)?,
+                score,
+                likely,
+            });
+        }
+        Ok(TaskDuplicateReport {
+            hits,
+            meaning: meaning_status(&status, problem),
+        })
+    };
+
+    let problem = match embedded {
+        Ok(vectors_of_draft) => {
+            let likely_at = settings::get(conn)?.task_duplicate_score;
+            let found = vectors::similar_to_vectors(conn, &vectors_of_draft, &task_filter())?;
+            let ranked = checks::rank_task_duplicates(found, &input.exclude_task_ids, Some(likely_at), checks::TASK_DUPLICATE_LIMIT);
+            if !ranked.is_empty() || status.items_ready >= status.items {
+                return report(ranked, None);
+            }
+            "Not every task is indexed by meaning yet; showing tasks with similar words in the title.".into()
+        }
+        Err(problem) => problem,
+    };
+
+    let by_title = SearchQuery {
+        text: input.title.clone(),
+        ..task_filter()
+    };
+    let keyword = search::search(conn, &by_title)?
+        .into_iter()
+        .map(|h| MeaningHit {
+            kind: h.kind,
+            id: h.id,
+            title: h.title,
+            key: h.key,
+            category_id: h.category_id,
+            chunk_id: 0,
+            heading: String::new(),
+            text: h.snippet,
+            score: 0.0,
+        })
+        .collect();
+    report(checks::rank_task_duplicates(keyword, &input.exclude_task_ids, None, checks::TASK_DUPLICATE_LIMIT), Some(problem))
+}
+
+/// FR-TASK-DU-1: existing tasks similar to a task that isn't created yet (the New task dialog and
+/// the assistant's proposed task). The new task's pieces (`vectors::draft_task_pieces`) are
+/// embedded as documents and compared with the indexed tasks of all categories, open and closed;
+/// keyword search on the title while the index isn't ready. Ranked by
+/// `checks::rank_task_duplicates` with Settings › Knowledge "likely the same task". No model call.
+#[tauri::command]
+#[specta::specta]
+pub async fn find_task_duplicates(
+    state: State<'_, AppState>,
+    sidecars: State<'_, Sidecars>,
+    input: TaskDuplicateInput,
+) -> ApiResult<TaskDuplicateReport> {
+    let (category, title, description) = (input.category_id.clone(), input.title.clone(), input.description.clone());
+    let items = state
+        .with_db(move |db| vectors::draft_task_pieces(db.conn(), &category, &title, &description))
+        .await?;
+    let embedded = sidecars.embed_all(items).await.map_err(|e| {
+        tracing::info!(kind = %e.kind, "task duplicate check by meaning unavailable: {}", e.message);
+        NoMeaning::from(e)
+    });
+    state
+        .with_db(move |db| task_duplicate_report(db, &input, embedded))
         .await
 }
 

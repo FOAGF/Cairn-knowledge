@@ -150,6 +150,15 @@ export const tasks = {
     /** D-105: the links field. */
     links: 'Task links',
   },
+  /** FR-TASK-DU-1: the duplicate check of a new task. */
+  similar: {
+    title: 'Similar tasks',
+    warning: 'A task like this may already exist.',
+    likely: 'Likely the same task',
+    score: (percent: number) => `${percent}% similar`,
+    link: 'Link',
+    linkLabel: (key: string) => `Link ${key} as related`,
+  },
   history: {
     /** An empty value before or after a change. */
     none: 'none',

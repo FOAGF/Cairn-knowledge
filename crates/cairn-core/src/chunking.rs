@@ -94,6 +94,18 @@ pub fn split_task(
     out
 }
 
+/// The pieces of a task that isn't created yet, for the duplicate check (FR-TASK-DU-1): as the
+/// first pieces of [`split_task`], with the status a new task gets and without a key. It has no
+/// key yet, and one would raise the score of every task in the same category.
+pub fn split_new_task(title: &str, description: &str) -> Vec<Piece> {
+    let mut out = Vec::new();
+    let first = format!("{title} (todo)\n\n{}", strip_markdown(description));
+    for chunk in pack(units(first.trim()), TARGET_TOKENS) {
+        push_clean(&mut out, "", &chunk);
+    }
+    out
+}
+
 /// A run of text that is not cut further, with the separator that joins it to the previous
 /// unit when they share a piece.
 struct Unit {
@@ -476,6 +488,18 @@ mod tests {
             p[0].text,
             "See Hose guide and  or the PDF and [web](https://e.com)."
         );
+    }
+
+    /// FR-TASK-DU-1: a task that isn't created yet reads like a saved one, without the key.
+    #[test]
+    fn new_task_pieces() {
+        let saved = split_task("PRX-1", "Fix hose", "todo", "Replace the [pump](page:p1).", &[]);
+        let new = split_new_task("Fix hose", "Replace the [pump](page:p1).");
+        assert_eq!(new.len(), 1);
+        assert_eq!(format!("PRX-1: {}", new[0].text), saved[0].text);
+        // A title alone is one piece.
+        let new = split_new_task("Fix hose", "");
+        assert_eq!(new.iter().map(|p| p.text.as_str()).collect::<Vec<_>>(), ["Fix hose (todo)"]);
     }
 
     #[test]

@@ -257,6 +257,14 @@ export const commands = {
 	 *  "likely the same topic".
 	 */
 	findDuplicates: (input: DuplicateInput) => __TAURI_INVOKE<DuplicateReport>("find_duplicates", { input }),
+	/**
+	 *  FR-TASK-DU-1: existing tasks similar to a task that isn't created yet (the New task dialog and
+	 *  the assistant's proposed task). The new task's pieces (`vectors::draft_task_pieces`) are
+	 *  embedded as documents and compared with the indexed tasks of all categories, open and closed;
+	 *  keyword search on the title while the index isn't ready. Ranked by
+	 *  `checks::rank_task_duplicates` with Settings › Knowledge "likely the same task". No model call.
+	 */
+	findTaskDuplicates: (input: TaskDuplicateInput) => __TAURI_INVOKE<TaskDuplicateReport>("find_task_duplicates", { input }),
 	/**  FR-KN-DV-3 on the default model (`keep-one-topic`). */
 	keepOneTopic: (input: KeepTopicInput) => __TAURI_INVOKE<DraftText>("keep_one_topic", { input }),
 	/**  FR-KN-GL-7 *Ignore*: the term is not suggested in this category again. */
@@ -2189,6 +2197,11 @@ export type Settings = {
 	 *  "likely the same topic".
 	 */
 	duplicateScore: number | null,
+	/**
+	 *  FR-TASK-DU-1: similar tasks at or above this similarity (0..1) are marked "likely the same
+	 *  task" when a task is created.
+	 */
+	taskDuplicateScore: number | null,
 	/**  FR-KN-SV-4: pages whose checks run at the same time in *Check all unchecked*. */
 	checksAtOnce: number,
 	/**  FR-RAG-EM-1a: the embedding model is unloaded after this many idle minutes. */
@@ -2246,6 +2259,7 @@ export type SettingsPatch = {
 	wordWarningThreshold?: number | null,
 	largeFileWarningMB?: number | null,
 	duplicateScore?: number | null,
+	taskDuplicateScore?: number | null,
 	checksAtOnce?: number | null,
 	embeddingIdleTimeoutMin?: number | null,
 	assistantMinRelevance?: number | null,
@@ -2404,6 +2418,29 @@ export type TaskDraftInput = {
 	commentIds: string[],
 	/**  Streams the draft as `LlmDelta`; also the *Stop* id. */
 	streamId?: string | null,
+};
+
+/**  One task found by the duplicate check of a new task (FR-TASK-DU-1). */
+export type TaskDuplicateHit = {
+	task: Task,
+	/**  Similarity 0..1 (the task's best piece); 0 from the keyword fallback. */
+	score: number | null,
+	/**  At or above Settings › Knowledge "likely the same task". */
+	likely: boolean,
+};
+
+export type TaskDuplicateInput = {
+	categoryId: string,
+	title: string,
+	description: string,
+	/**  Tasks not to list: those already chosen as links of the new task. */
+	excludeTaskIds: string[],
+};
+
+export type TaskDuplicateReport = {
+	hits: TaskDuplicateHit[],
+	/**  How far the index is (FR-RAG-IX-6); `unavailable` = keyword fallback. */
+	meaning: MeaningStatus,
 };
 
 /**  Filters for the list view (FR-TASK-UI-1). Every field is optional; empty lists mean "any". */

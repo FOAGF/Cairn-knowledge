@@ -76,6 +76,9 @@ pub struct Settings {
     /// FR-KN-DU-1: duplicate-check matches at or above this similarity (0..1) are marked
     /// "likely the same topic".
     pub duplicate_score: f32,
+    /// FR-TASK-DU-1: similar tasks at or above this similarity (0..1) are marked "likely the same
+    /// task" when a task is created.
+    pub task_duplicate_score: f32,
     /// FR-KN-SV-4: pages whose checks run at the same time in *Check all unchecked*.
     pub checks_at_once: u32,
     /// FR-RAG-EM-1a: the embedding model is unloaded after this many idle minutes.
@@ -115,6 +118,12 @@ pub struct Settings {
 /// Default of [`Settings::duplicate_score`].
 pub const DEFAULT_DUPLICATE_SCORE: f32 = 0.78;
 
+/// Default of [`Settings::task_duplicate_score`]; calibrated with
+/// `poc/h-create/task_similarity_check.py` (D-108): the same task reworded 0.81–0.94, related
+/// tasks 0.72–0.87, unrelated ones 0.47–0.57. Tasks are short, so the two overlap: at 0.80 every
+/// reworded task is marked, and so are the related ones worded almost alike.
+pub const DEFAULT_TASK_DUPLICATE_SCORE: f32 = 0.80;
+
 /// Default of [`Settings::assistant_min_relevance`]; calibrated with
 /// `poc/i-assistant/relevance_check.py` (D-44).
 pub const DEFAULT_MIN_RELEVANCE: f32 = 0.40;
@@ -147,6 +156,7 @@ impl Default for Settings {
             large_file_warning_mb: 10,
             // Calibrated with poc/h-create/similarity_check.py: same topic 0.84–0.95, related 0.63–0.68.
             duplicate_score: DEFAULT_DUPLICATE_SCORE,
+            task_duplicate_score: DEFAULT_TASK_DUPLICATE_SCORE,
             checks_at_once: 5,
             embedding_idle_timeout_min: 5,
             assistant_min_relevance: DEFAULT_MIN_RELEVANCE,
@@ -185,6 +195,7 @@ pub struct SettingsPatch {
     #[serde(rename = "largeFileWarningMB")]
     pub large_file_warning_mb: Option<u32>,
     pub duplicate_score: Option<f32>,
+    pub task_duplicate_score: Option<f32>,
     pub checks_at_once: Option<u32>,
     pub embedding_idle_timeout_min: Option<u32>,
     pub assistant_min_relevance: Option<f32>,
@@ -241,6 +252,7 @@ pub fn get(conn: &Connection) -> Result<Settings> {
         word_warning_threshold: field(&rows, "wordWarningThreshold", d.word_warning_threshold),
         large_file_warning_mb: field(&rows, "largeFileWarningMB", d.large_file_warning_mb),
         duplicate_score: field(&rows, "duplicateScore", d.duplicate_score),
+        task_duplicate_score: field(&rows, "taskDuplicateScore", d.task_duplicate_score),
         embedding_idle_timeout_min: field(
             &rows,
             "embeddingIdleTimeoutMin",
@@ -334,6 +346,13 @@ fn validate(p: &SettingsPatch) -> Result<()> {
     {
         return Err(CoreError::Invalid(
             "The \"likely the same topic\" score must be between 0 and 1.".into(),
+        ));
+    }
+    if let Some(v) = p.task_duplicate_score
+        && !(v > 0.0 && v < 1.0)
+    {
+        return Err(CoreError::Invalid(
+            "The \"likely the same task\" score must be between 0 and 1.".into(),
         ));
     }
     if p.backup_keep == Some(0) {
@@ -437,6 +456,9 @@ pub fn update(db: &mut Db, patch: SettingsPatch) -> Result<Settings> {
         }
         if let Some(v) = patch.duplicate_score {
             put(tx, "duplicateScore", v)?;
+        }
+        if let Some(v) = patch.task_duplicate_score {
+            put(tx, "taskDuplicateScore", v)?;
         }
         if let Some(v) = patch.embedding_idle_timeout_min {
             put(tx, "embeddingIdleTimeoutMin", v)?;

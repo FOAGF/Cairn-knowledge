@@ -1,5 +1,5 @@
 // New task dialog (FR-TASK-UI-3, UI-TASK-1). Fields follow requirement §4.1; task links are saved with
-// the task, all or nothing (D-105).
+// the task, all or nothing (D-105). Similar tasks are listed while typing (FR-TASK-DU-1, D-108).
 import { Plus, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
@@ -16,6 +16,7 @@ import { priorityLabel, PRIORITY_ORDER, typeLabel, TYPE_ORDER } from '@/lib/labe
 import { cn } from '@/lib/utils'
 import { DatePicker, LabelInput } from './taskUi'
 import { chosenProblems, problemText } from './linkRules'
+import { SimilarTasks } from './SimilarTasks'
 import { TaskLinkPicker } from './TaskLinkPicker'
 import { useCategoryList } from '@/api/categories'
 import { type NewLinkKind, type Priority, type Task, type TaskType, useCreateTaskWithLinks, useLinkRoles } from '@/api/tasks'
@@ -71,6 +72,7 @@ export function NewTaskDialog({
   const [links, setLinks] = useState<ChosenLink[]>([])
   const [pickerOpen, setPickerOpen] = useState(false)
   const chosen = useMemo(() => new Set(links.map((l) => l.task.id)), [links])
+  const chosenIds = useMemo(() => [...chosen], [chosen])
   // FR-TASK-LN-4: a link that breaks a rule stays, marked red, and holds back *Create task*.
   const roles = useLinkRoles()
   const problems = chosenProblems(links, roles)
@@ -188,6 +190,17 @@ export function NewTaskDialog({
               <MarkdownField small value={description} onChange={setDescription} minHeight="6rem" placeholder={m.tasks.markdownHint} />
             </div>
           </div>
+          {/* FR-TASK-DU-1: checked a second after typing stops; *Link* adds "Relates to". */}
+          {open && (
+            <SimilarTasks
+              categoryId={categoryId}
+              title={title}
+              description={description}
+              exclude={chosenIds}
+              delay={1000}
+              onLink={(task) => setLinks((ls) => (ls.some((l) => l.task.id === task.id) ? ls : [...ls, { kind: 'relates', task }]))}
+            />
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label>{m.common.labels}</Label>

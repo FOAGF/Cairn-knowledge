@@ -143,6 +143,14 @@ export const tasks: Messages['tasks'] = {
     created: (key) => `已创建 ${key}`,
     links: '任务链接',
   },
+  similar: {
+    title: '相似任务',
+    warning: '可能已经有类似的任务。',
+    likely: '可能是同一任务',
+    score: (percent) => `相似度 ${percent}%`,
+    link: '关联',
+    linkLabel: (key) => `将 ${key} 添加为关联任务`,
+  },
   history: {
     none: '无',
     empty: '暂无历史记录。',

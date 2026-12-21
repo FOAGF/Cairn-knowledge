@@ -80,7 +80,7 @@ export function GlossaryForm({
       <div className="space-y-1.5">
         <Label htmlFor="gl-term">{t.glossary.form.term}</Label>
         <Input id="gl-term" autoFocus value={draft.term} onChange={(e) => set({ term: e.target.value })} placeholder={t.glossary.form.termPlaceholder} aria-invalid={!!error} />
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        {error && <p className="selectable text-sm text-destructive">{error}</p>}
       </div>
 
       <div className="space-y-1.5">

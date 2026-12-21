@@ -117,7 +117,7 @@ function UsedIn({ entryId }: { entryId: string }) {
         <p className="text-sm text-muted-foreground">{t.glossary.usedIn.looking}</p>
       ) : isError ? (
         <div className="flex items-center justify-between gap-3">
-          <p className="text-sm text-destructive">{t.glossary.usedIn.loadFailed(errorMessage(error))}</p>
+          <p className="selectable text-sm text-destructive">{t.glossary.usedIn.loadFailed(errorMessage(error))}</p>
           <Button variant="outline" size="sm" onClick={() => void refetch()}>
             {t.common.tryAgain}
           </Button>

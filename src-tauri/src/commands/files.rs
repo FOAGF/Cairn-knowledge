@@ -649,6 +649,7 @@ pub(crate) fn plan_retry(
             ..MessagePatch::default()
         },
     )?;
+    conversations::forget_run(db, message_id)?;
     Ok((job, message.id))
 }
 

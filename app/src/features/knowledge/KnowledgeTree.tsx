@@ -178,7 +178,7 @@ export function KnowledgeTree({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">{tr.allCategories}</SelectItem>
-            {categories.map((p) => (
+            {categories.filter((p) => p.status === 'active').map((p) => (
               <SelectItem key={p.id} value={p.id}>
                 {p.name}
               </SelectItem>

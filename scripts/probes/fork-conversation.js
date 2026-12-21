@@ -51,6 +51,13 @@ const openMenu = async (title) => {
     report('fork line: ' + text(document.querySelector('[data-fork-point]')) + ' | total ' + total())
     await ask(copy.id, 'What is a cairn?'); await sleep(1500)
     report('after a reply in the fork: total ' + total() + ' | fork line then ' + (document.querySelector('[data-fork-point]')?.nextElementSibling ? 'messages follow' : 'nothing follows'))
+    // A copied reply run again in the fork is the fork's own: it counts, and the line stays single.
+    const first = (await invoke('list_messages', { conversationId: copy.id })).find((m) => m.role === 'assistant')
+    await invoke('retry_chat_job', { messageId: first.id, modelId: model.id })
+    for (let i = 0, m = null; i < 80 && !m?.answer; i++) { await sleep(500); m = (await invoke('list_messages', { conversationId: copy.id })).find((x) => x.id === first.id) }
+    await sleep(1500)
+    const line = document.querySelector('[data-fork-point]')
+    report('a copied reply run again: total ' + total() + ' | fork lines ' + document.querySelectorAll('[data-fork-point]').length + ' | copied now ' + (await invoke('list_messages', { conversationId: copy.id })).map((m) => (m.copied ? 'c' : 'o')).join('') + ' | messages under the line ' + (line ? [...line.parentElement.children].slice([...line.parentElement.children].indexOf(line) + 1).filter((e) => e.tagName === 'DIV').length : -1))
     report('@@fork')
     await sleep(1500)
     await go('/assistant/' + conv.id); await sleep(1500)

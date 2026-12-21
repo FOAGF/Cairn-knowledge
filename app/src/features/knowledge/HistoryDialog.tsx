@@ -41,7 +41,7 @@ export function HistoryDialog({ version, page, onClose, onRestore }: { version: 
           )}
           {version && view === 'diff' &&
             (changed ? (
-              <pre className="font-mono text-xs leading-6 whitespace-pre-wrap">
+              <pre className="selectable font-mono text-xs leading-6 whitespace-pre-wrap">
                 {diff.map((d, i) => (
                   <DiffRow key={i} line={d} />
                 ))}

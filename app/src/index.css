@@ -228,7 +228,7 @@
   /* NFR-UX-5, D-104: text that can be selected. The no-op transform makes WebKit highlight only
      the selected text: without it, it also fills the space around the lines, up to the edge of
      the box or the window. */
-  .selectable, .markdown-body {
+  .selectable, .markdown-body, [role="alert"] {
     -webkit-user-select: text;
     user-select: text;
     transform: translate(0);

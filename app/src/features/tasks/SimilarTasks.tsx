@@ -14,9 +14,12 @@ import { useCategoryList } from '@/api/categories'
 import { rankedByMeaning } from '@/api/search'
 import { type Task, useTaskDuplicates } from '@/api/tasks'
 
-/** `value`, once it has stayed the same for `ms` (so typing asks nothing until it pauses). */
+/**
+ * `value`, once it has stayed the same for `ms` (so typing asks nothing until it pauses). With a
+ * wait it starts empty: the New task dialog still holds its last text in its first render.
+ */
 function useSettled(value: string, ms: number): string {
-  const [settled, setSettled] = useState(value)
+  const [settled, setSettled] = useState(ms > 0 ? '' : value)
   useEffect(() => {
     const id = setTimeout(() => setSettled(value), ms)
     return () => clearTimeout(id)

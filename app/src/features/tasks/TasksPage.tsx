@@ -30,6 +30,9 @@ type SortKey = 'due' | 'priority' | 'created' | 'updated' | 'key'
 const SORT_KEYS: SortKey[] = ['due', 'priority', 'created', 'updated', 'key']
 /** The filters that take several values, each kept as its own `key=value` in the URL. */
 type MultiKey = 'category' | 'status' | 'type' | 'priority' | 'label'
+const MULTI_KEYS: MultiKey[] = ['category', 'status', 'type', 'priority', 'label']
+/** *Done* and *Won't do* (FR-TASK-ST-3). */
+const CLOSED: TaskStatus[] = ['done', 'wont_do']
 /** The URL keys of the filter itself; with `view`, the saved filter (FR-TASK-UI-1, D-103). */
 const FILTER_KEYS = ['category', 'status', 'type', 'priority', 'label', 'due', 'sort', 'closed']
 const SAVED_KEYS = ['view', ...FILTER_KEYS]
@@ -38,6 +41,12 @@ const SAVED_KEYS = ['view', ...FILTER_KEYS]
 const DUE_FILTER: Record<string, DueFilter> = { overdue: 'overdue', today: 'today', week: 'this_week', none: 'none' }
 /** Newest first for the date sorts; the other sorts have one natural order in Rust. */
 const DESCENDING: SortKey[] = ['created', 'updated']
+
+/** Replaces every value of `key`. */
+const setAll = (p: URLSearchParams, key: string, values: readonly string[]) => {
+  p.delete(key)
+  for (const v of values) p.append(key, v)
+}
 
 type Option = { value: string; label: string; dot?: React.ReactNode }
 
@@ -179,7 +188,10 @@ export default function TasksPage() {
   const label = offeredOnly('label', labelsQuery.isSuccess ? labels : null)
   const due = shown.get('due') ?? ALL
   const q = shown.get('q') ?? ''
-  const showClosed = shown.get('closed') === '1'
+  // FR-TASK-UI-1, D-111: with statuses ticked, *Show closed* is on exactly when both closed ones
+  // are ticked; with none ticked (every status) it decides by itself.
+  const showClosed = status.length ? CLOSED.every((s) => status.includes(s)) : shown.get('closed') === '1'
+  const picked: Record<MultiKey, string[]> = { category, status, type, priority, label }
   const sort = SORT_KEYS.find((k) => k === shown.get('sort')) ?? 'due'
   const newOpen = shown.get('new') === '1'
 
@@ -188,6 +200,8 @@ export default function TasksPage() {
    *  falls back to the saved one. */
   const change = (edit: (p: URLSearchParams) => void, save: boolean) => {
     const next = new URLSearchParams(shown)
+    // A value no longer offered (a deleted category) leaves the URL and the saved filter too.
+    for (const k of MULTI_KEYS) setAll(next, k, picked[k])
     edit(next)
     if (!SAVED_KEYS.some((k) => next.has(k))) next.set('view', view)
     setParams(next, { replace: true })
@@ -200,10 +214,21 @@ export default function TasksPage() {
       if (value === null || value === ALL || value === '') p.delete(key)
       else p.set(key, value)
     }, SAVED_KEYS.includes(key))
-  const setMany = (key: MultiKey) => (values: string[]) =>
+  const setMany = (key: MultiKey) => (values: string[]) => change((p) => setAll(p, key, values), true)
+  // D-111: the Status filter and *Show closed* follow each other.
+  const setStatus = (values: string[]) =>
     change((p) => {
-      p.delete(key)
-      for (const v of values) p.append(key, v)
+      setAll(p, 'status', values)
+      if (values.length === 0) return
+      if (CLOSED.every((s) => values.includes(s))) p.set('closed', '1')
+      else p.delete('closed')
+    }, true)
+  const setShowClosed = (on: boolean) =>
+    change((p) => {
+      if (on) p.set('closed', '1')
+      else p.delete('closed')
+      // Nothing ticked is every status: the switch alone shows or hides the closed ones.
+      if (status.length > 0) setAll(p, 'status', STATUS_ORDER.filter((s) => (CLOSED.includes(s) ? on : status.includes(s))))
     }, true)
 
   // Rust filters and sorts. The board keeps closed tasks so its Done column can still receive drops.
@@ -228,7 +253,8 @@ export default function TasksPage() {
 
   const filtersActive = [category, status, type, priority, label].some((v) => v.length > 0) || due !== ALL || q !== ''
   // The default filter: nothing filtered, by due date, closed hidden, in the view shown now.
-  const atDefault = !FILTER_KEYS.some((k) => shown.has(k)) && q === ''
+  const filtered = (k: string) => (MULTI_KEYS.some((m) => m === k) ? picked[k as MultiKey].length > 0 : shown.has(k))
+  const atDefault = !FILTER_KEYS.some(filtered) && q === ''
   const applyDefaultFilter = () =>
     change((p) => {
       for (const k of [...FILTER_KEYS, 'q']) p.delete(k)
@@ -317,14 +343,14 @@ export default function TasksPage() {
           label={t.common.category}
           options={categories.map((p) => ({ value: p.id, label: p.name, dot: <CategoryDot color={p.color} className="size-2" /> }))}
         />
-        <MultiFilter values={status} onChange={setMany('status')} label={t.common.status} options={STATUS_ORDER.map((s) => ({ value: s, label: statusLabel(s) }))} />
+        <MultiFilter values={status} onChange={setStatus} label={t.common.status} options={STATUS_ORDER.map((s) => ({ value: s, label: statusLabel(s) }))} />
         <MultiFilter values={type} onChange={setMany('type')} label={t.common.type} options={TYPE_ORDER.map((ty) => ({ value: ty, label: typeLabel(ty), dot: <TaskTypeIcon type={ty} /> }))} />
         <MultiFilter values={priority} onChange={setMany('priority')} label={t.common.priority} options={PRIORITY_ORDER.map((p) => ({ value: p, label: priorityLabel(p) }))} />
         <MultiFilter values={label} onChange={setMany('label')} label={tp.label} options={labels.map((l) => ({ value: l, label: l }))} />
         <FilterSelect value={due} onChange={(v) => set('due', v)} label={tp.due} options={Object.entries(tp.dueOptions).map(([value, l]) => ({ value, label: l }))} />
         {/* FR-TASK-ST-3: closed tasks hidden by default */}
         <label className="ml-1 flex items-center gap-2 text-sm whitespace-nowrap text-muted-foreground">
-          <Switch checked={showClosed} onCheckedChange={(c) => set('closed', c ? '1' : null)} />
+          <Switch checked={showClosed} onCheckedChange={setShowClosed} />
           {tp.showClosed}
         </label>
         <Button variant="ghost" size="sm" disabled={atDefault} title={tp.defaultHint} onClick={applyDefaultFilter}>

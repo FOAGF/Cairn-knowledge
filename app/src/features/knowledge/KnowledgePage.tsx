@@ -7,7 +7,7 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useCreateGroup, useDeleteGroup, useGroups, usePageList, useUpdateGroup, type PageFilter } from '@/api/knowledge'
-import { useCategoryList } from '@/api/categories'
+import { useCategories, useCategoryList } from '@/api/categories'
 import { useSearch } from '@/api/search'
 import { useIsExternal } from '@/api/storage'
 import { useT } from '@/i18n'
@@ -40,6 +40,7 @@ export default function KnowledgePage({ draft }: { draft?: boolean }) {
   const [folderDialog, setFolderDialog] = useState<'import' | 'export' | null>(null)
   const external = useIsExternal()
   const groups = useGroups()
+  const categoriesQuery = useCategories()
   const categories = useCategoryList()
   // The group a new group goes into (external mode), and the group being moved with its category's groups.
   const newParent = dialog?.kind === 'new' && dialog.parentId ? groups.find((g) => g.id === dialog.parentId) : undefined
@@ -48,7 +49,9 @@ export default function KnowledgePage({ draft }: { draft?: boolean }) {
   const k = t.knowledge
 
   // The category filter lives in the URL (`?category=<id>`), because other screens link to it.
-  const filters: PageFilters = { ...local, categoryId: searchParams.get('category') ?? '' }
+  // A category that is gone or archived since (the remembered screen, D-106) is no filter.
+  const asked = searchParams.get('category') ?? ''
+  const filters: PageFilters = { ...local, categoryId: categoriesQuery.isSuccess && !categories.some((c) => c.id === asked && c.status === 'active') ? '' : asked }
   const setFilters = (f: Partial<PageFilters>) => {
     const { categoryId, ...rest } = f
     if (Object.keys(rest).length) setLocal((l) => ({ ...l, ...rest }))

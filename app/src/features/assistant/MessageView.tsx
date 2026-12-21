@@ -88,7 +88,7 @@ function JobError({ message }: { message: ChatMessage }) {
     <div className={cn('mt-1 rounded-xl border p-3 text-sm', stopped ? 'bg-muted/30' : 'border-destructive/40 bg-destructive/5')}>
       <p className={cn('flex items-start gap-2', !stopped && 'text-destructive')}>
         {stopped ? <Square className="mt-0.5 size-4 shrink-0" /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" />}
-        <span className="min-w-0 break-words">{error.message}</span>
+        <span className="selectable min-w-0 break-words">{error.message}</span>
       </p>
       {error.kind === 'llm_unavailable' && (
         <p className="mt-1 ml-6 text-xs text-muted-foreground">

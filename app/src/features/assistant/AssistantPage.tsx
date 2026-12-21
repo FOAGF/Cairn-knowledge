@@ -42,6 +42,8 @@ export default function AssistantPage() {
   const archived = !!conv?.archivedAt
   const messagesQuery = useMessages(conv?.id)
   const messages = useMemo(() => messagesQuery.data ?? [], [messagesQuery.data])
+  // FR-LLM-AS-16: the fork line goes under the last copied message (one run again there is the fork's own).
+  const lastCopied = messages.map((m) => m.copied).lastIndexOf(true)
   // D-67: a conversation keeps the model and effort picked in it; a new one starts from the default
   // model and is given what was picked (or the default) when it is created.
   const [draftModelId, setDraftModelId] = useState<string>()
@@ -264,7 +266,7 @@ export default function AssistantPage() {
                 <Fragment key={m.id}>
                   <MessageView message={m} web={m.role === 'user' && askedWeb(messages[i + 1])} />
                   {/* FR-LLM-AS-16: where the copy ends and the fork's own messages begin. */}
-                  {m.copied && !messages[i + 1]?.copied && (
+                  {i === lastCopied && (
                     <p data-fork-point className="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
                       {a.forkPoint}
                     </p>

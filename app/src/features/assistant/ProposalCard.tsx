@@ -338,7 +338,7 @@ function Result({ row }: { row: ProposalRow }) {
   const t = useT()
   if (row.state === 'failed') {
     return (
-      <p className="mt-2 flex items-start gap-1.5 text-sm text-destructive">
+      <p className="selectable mt-2 flex items-start gap-1.5 text-sm text-destructive">
         <TriangleAlert className="mt-0.5 size-4 shrink-0" />
         <span>{row.result ?? t.assistant.proposal.failed}</span>
       </p>

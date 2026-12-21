@@ -255,7 +255,7 @@ export function ModelDialog({ provider, model, onClose }: { provider: Provider; 
                 </Button>
               )}
             </div>
-            {fetchError && <p className="text-xs text-destructive">{fetchError}</p>}
+            {fetchError && <p className="selectable text-xs text-destructive">{fetchError}</p>}
             {remote && remote.length === 0 && <p className="text-xs text-muted-foreground">{md.noneListed}</p>}
             {remote && remote.length > 0 && (
               <Select value={remote.some((r) => r.id === draft.name) ? draft.name : ''} onValueChange={pick}>

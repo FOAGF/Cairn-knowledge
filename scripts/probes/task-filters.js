@@ -2,7 +2,7 @@
 // Run twice on the same seeded data folder (and the same XDG folders); the second run checks that
 // the filter comes back after a restart:
 //   d=$(mktemp -d); export CAIRN_DATA_DIR=$d/data XDG_DATA_HOME=$d/xdg XDG_CACHE_HOME=$d/cache
-//   PROBE_AFTER=8 PROBE_EXIT=45 scripts/ui-probe.sh scripts/probes/task-filters.js
+//   PROBE_AFTER=8 PROBE_EXIT=60 scripts/ui-probe.sh scripts/probes/task-filters.js
 //   PROBE_AFTER=8 PROBE_EXIT=25 scripts/ui-probe.sh scripts/probes/task-filters.js
 // The first run leaves one category saved; a run that finds it there is the second.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -109,9 +109,40 @@ const expect = async (filter) => (await invoke('list_tasks', { filter })).map((t
     await go('/tasks')
     report('from the menu after default: ' + filters() + ' | board: ' + !!document.querySelector('[aria-label="Board view"][data-state="on"]'))
 
-    // Leave one category saved for stage 2, back in the list.
     document.querySelector('[aria-label="List view"]').click()
     await sleep(300)
+
+    // D-111: the Status filter and Show closed follow each other.
+    const closedSwitch = () => [...document.querySelectorAll('label')].find((l) => text(l) === 'Show closed')?.querySelector('[role="switch"]')
+    const closedState = () => 'switch ' + closedSwitch()?.dataset.state + ', status ' + (new URLSearchParams(location.search).getAll('status').join('+') || 'none')
+    const flip = async () => {
+      closedSwitch().click()
+      await sleep(700)
+    }
+    const tick = async (name) => {
+      await open('Status')
+      box(name).click()
+      await sleep(700)
+      await close()
+    }
+    await flip()
+    want = await expect({ includeClosed: true })
+    report('show closed on, no status ticked: ' + closedState() + ' | rows match all tasks: ' + (rows().sort().join(',') === want) + ' (' + rows().length + ')')
+    await tick('To do')
+    report('To do ticked: ' + closedState())
+    await flip()
+    want = await expect({ statuses: ['todo', 'done', 'wont_do'] })
+    report('show closed on: ' + closedState() + ' | rows match: ' + (rows().sort().join(',') === want) + ' (' + rows().length + ')')
+    await tick('Done')
+    report('Done unticked: ' + closedState())
+    await tick('Done')
+    report('Done ticked again: ' + closedState() + ' | saved: ' + decodeURIComponent(await saved()))
+    await flip()
+    report('show closed off: ' + closedState())
+    await tick('To do')
+    report('To do unticked: ' + closedState() + ' | default disabled: ' + defaultBtn()?.disabled)
+
+    // Leave one category saved for stage 2.
     await open('Category')
     box(cats[0].name).click()
     await sleep(800)

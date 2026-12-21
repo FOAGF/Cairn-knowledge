@@ -62,7 +62,9 @@ export function NewTaskDialog({
   const [chosenCategory, setCategoryId] = useState('')
   // Until one is chosen, the default; worked out each time, as the categories may still be loading
   // when the dialog opens (Ctrl+K › New task right after starting).
-  const categoryId = chosenCategory || (initial?.categoryId ?? defaultCategoryId ?? general?.id ?? categories[0]?.id ?? '')
+  // An archived category can't take a task (a sub-task of a task there, an old filter): the next default then.
+  const usable = (id?: string) => (active.some((c) => c.id === id) ? id : undefined)
+  const categoryId = chosenCategory || (usable(initial?.categoryId) ?? usable(defaultCategoryId) ?? usable(general?.id) ?? active[0]?.id ?? '')
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [type, setType] = useState<TaskType>('general')

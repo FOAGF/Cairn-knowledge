@@ -818,18 +818,36 @@ pub fn reset_message(db: &mut Db, id: &str) -> Result<ChatMessage> {
     m.answer = None;
     m.find = None;
     m.proposal = None;
-    // The run again decides what it sends and reports (D-65, D-109).
-    m.sent_effort = None;
-    m.reasoning_tokens = None;
-    m.input_tokens = None;
-    m.output_tokens = None;
-    m.cached_tokens = None;
+    forget_run_of(&mut m);
     let payload = serde_json::to_string(&payload_of(&m))?;
     db.conn().execute(
         "UPDATE messages SET text = '', payload = ?2 WHERE id = ?1",
         params![id, payload],
     )?;
     Ok(m)
+}
+
+/// What a reply's last run left behind, forgotten before it runs again.
+fn forget_run_of(m: &mut ChatMessage) {
+    // The run again decides what it sends and reports (D-65, D-109): a run that makes no model
+    // call must not show the counts of the run before.
+    m.sent_effort = None;
+    m.reasoning_tokens = None;
+    m.input_tokens = None;
+    m.output_tokens = None;
+    m.cached_tokens = None;
+    // Run again in a fork, it is the fork's own reply (FR-LLM-AS-16).
+    m.copied = false;
+}
+
+/// As [`reset_message`] for a reply that is run again keeping its parts (a draft from a file or
+/// its revision): only what the last run sent and used is forgotten (FR-LLM-AS-15).
+pub fn forget_run(db: &mut Db, id: &str) -> Result<()> {
+    let mut m = get_message(db.conn(), id)?;
+    forget_run_of(&mut m);
+    let payload = serde_json::to_string(&payload_of(&m))?;
+    db.conn().execute("UPDATE messages SET payload = ?2 WHERE id = ?1", params![id, payload])?;
+    Ok(())
 }
 
 /// Ends a job that didn't finish (*Stop*, or the app closed): its running steps fail and the
@@ -1460,6 +1478,13 @@ mod tests {
         // The fork is a normal conversation: a new message is its own.
         let next = add_message(&mut db, &f.id, user("next")).unwrap();
         assert!(!next.copied);
+        // So is a copied reply that is run again there, either way of running it again; the one
+        // that keeps its parts loses only the counts of the run before.
+        assert!(!reset_message(&mut db, &copy[1].id).unwrap().copied);
+        forget_run(&mut db, &copy[3].id).unwrap();
+        let now = messages(db.conn(), &f.id).unwrap();
+        assert_eq!(now.iter().map(|m| m.copied).collect::<Vec<_>>(), [true, false, true, false, false]);
+        assert_eq!((now[3].input_tokens, now[3].output_tokens, now[3].proposal.is_some()), (None, None, true));
         // An empty title keeps the source's; an unknown conversation is an error.
         assert_eq!(fork(&mut db, &f.id, "  ", |_| false).unwrap().title, "Hoses (fork)");
         assert!(matches!(fork(&mut db, "nope", "x", |_| false), Err(CoreError::NotFound { .. })));

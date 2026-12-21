@@ -25,7 +25,7 @@ export function PageDiff({ oldBody, newBody }: { oldBody: string; newBody: strin
 
   return (
     <div>
-      <pre className="max-h-72 overflow-y-auto rounded-xl border bg-background py-1.5 font-mono text-xs leading-6 whitespace-pre-wrap">
+      <pre className="selectable max-h-72 overflow-y-auto rounded-xl border bg-background py-1.5 font-mono text-xs leading-6 whitespace-pre-wrap">
         {rows.map(({ line, gap }, i) => (
           <div key={i}>
             {gap && <div className="px-2 text-muted-foreground">…</div>}

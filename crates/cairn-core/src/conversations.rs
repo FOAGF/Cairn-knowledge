@@ -8,7 +8,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::assistant::parts::{AnswerPart, FindPart, Proposal};
+use crate::assistant::parts::{AnswerPart, FindPart, Proposal, RowState};
 use crate::util::{new_id, now_iso};
 use crate::{CoreError, Db, Result};
 
@@ -211,6 +211,18 @@ pub struct ChatMessage {
     /// D-65: tokens the model reported spending on reasoning, over all the message's calls;
     /// `None` when the provider reported none.
     pub reasoning_tokens: Option<u32>,
+    /// D-109: tokens the provider reported for the message's calls, added up: what the model read
+    /// (`input_tokens`: cached input included, and every round of a web search) and what it wrote
+    /// (`output_tokens`, reasoning included). `None` when the provider reported no usage, and for
+    /// messages from before 1.2.6.
+    pub input_tokens: Option<u32>,
+    pub output_tokens: Option<u32>,
+    /// D-109: the part of `input_tokens` the provider read from its cache; `None` when it
+    /// reported none.
+    pub cached_tokens: Option<u32>,
+    /// D-110: the message came with a fork ([`fork`]): it was written in the conversation the
+    /// fork was made from, so its tokens are not part of this conversation's total.
+    pub copied: bool,
     pub created_at: String,
     pub attachment: Option<ChatAttachment>,
     pub steps: Vec<ChatStep>,
@@ -279,6 +291,12 @@ pub struct MessagePatch {
     pub sent_effort: Option<String>,
     #[specta(optional)]
     pub reasoning_tokens: Option<u32>,
+    #[specta(optional)]
+    pub input_tokens: Option<u32>,
+    #[specta(optional)]
+    pub output_tokens: Option<u32>,
+    #[specta(optional)]
+    pub cached_tokens: Option<u32>,
 }
 
 /// A row of `chat_files`.
@@ -322,6 +340,14 @@ struct Payload {
     sent_effort: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reasoning_tokens: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    input_tokens: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    output_tokens: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cached_tokens: Option<u32>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    copied: bool,
 }
 
 const CONVERSATION_COLS: &str =
@@ -371,6 +397,10 @@ fn message_from_row(r: &Row) -> rusqlite::Result<ChatMessage> {
         effort: r.get(5)?,
         sent_effort: p.sent_effort,
         reasoning_tokens: p.reasoning_tokens,
+        input_tokens: p.input_tokens,
+        output_tokens: p.output_tokens,
+        cached_tokens: p.cached_tokens,
+        copied: p.copied,
         created_at: r.get(7)?,
         attachment: p.attachment,
         steps: p.steps,
@@ -396,6 +426,10 @@ fn payload_of(m: &ChatMessage) -> Payload {
         extra: m.extra.clone(),
         sent_effort: m.sent_effort.clone(),
         reasoning_tokens: m.reasoning_tokens,
+        input_tokens: m.input_tokens,
+        output_tokens: m.output_tokens,
+        cached_tokens: m.cached_tokens,
+        copied: m.copied,
     }
 }
 
@@ -503,6 +537,106 @@ pub fn restore(db: &mut Db, id: &str) -> Result<Conversation> {
     db.conn()
         .execute("UPDATE conversations SET archived_at = NULL WHERE id = ?1", [id])?;
     get(db.conn(), id)
+}
+
+/// FR-LLM-AS-16 (D-110): a copy of the conversation to continue separately, named `title` (the
+/// source's title when empty). It has the source's scope, model, effort and history budget, is not
+/// archived (an archived conversation can be forked), and holds every message with its parts,
+/// marked `copied`. Nothing in the copy waits for a decision: a proposal's pending rows are
+/// rejected and a draft card that was still open is discarded, so a change is never confirmed
+/// twice. The text of an attached file comes along while something can still use it (FR-KN-UP-6):
+/// not for a file a draft card was made from, since every card in the copy is closed. A reply that
+/// is still being written (`running`) is left out, with its question.
+pub fn fork(db: &mut Db, id: &str, title: &str, running: impl Fn(&str) -> bool) -> Result<Conversation> {
+    let source = get(db.conn(), id)?;
+    let mut kept: Vec<ChatMessage> = Vec::new();
+    for m in messages(db.conn(), id)? {
+        if m.role == ChatRole::Assistant && running(&m.id) {
+            if kept.last().is_some_and(|q| q.role == ChatRole::User) {
+                kept.pop();
+            }
+            continue;
+        }
+        kept.push(m);
+    }
+    let title = match title.trim() {
+        "" => source.title.clone(),
+        t => t.to_string(),
+    };
+    let scope = serde_json::to_string(&source.scope_category_ids)?;
+    let (new_conversation, now) = (new_id(), now_iso());
+    // Old message id -> new one; the same for the files, whose ids the messages' parts hold.
+    let message_ids: std::collections::HashMap<String, String> =
+        kept.iter().map(|m| (m.id.clone(), new_id())).collect();
+    let mut file_ids = std::collections::HashMap::new();
+    db.tx(|tx| {
+        tx.execute(
+            "INSERT INTO conversations (id, title, scope, created_at, updated_at, history_budget, model_id, effort)
+             VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?6, ?7)",
+            params![new_conversation, title, scope, now, source.history_budget, source.model_id, source.effort],
+        )?;
+        let files: Vec<(String, String)> = tx
+            .prepare("SELECT id, message_id FROM chat_files WHERE conversation_id = ?1")?
+            .query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        for (file, message) in &files {
+            if message_ids.contains_key(message) {
+                file_ids.insert(file.clone(), new_id());
+            }
+        }
+        let mut of_a_card = std::collections::HashSet::new();
+        for (seq, m) in kept.iter().enumerate() {
+            let mut m = m.clone();
+            m.copied = true;
+            if let Some(a) = &mut m.attachment {
+                a.chat_file_id = a.chat_file_id.take().and_then(|f| file_ids.get(&f).cloned());
+            }
+            if let Some(d) = &mut m.draft {
+                if let Some(f) = &d.chat_file_id {
+                    of_a_card.insert(f.clone());
+                }
+                d.chat_file_id = d.chat_file_id.take().and_then(|f| file_ids.get(&f).cloned());
+                if card_is_active(d) {
+                    d.discarded = true;
+                }
+            }
+            if let Some(p) = &mut m.proposal {
+                for row in p.rows.iter_mut().filter(|r| r.state == RowState::Pending) {
+                    row.state = RowState::Rejected;
+                }
+            }
+            let role = match m.role {
+                ChatRole::User => "user",
+                ChatRole::Assistant => "assistant",
+            };
+            tx.execute(
+                "INSERT INTO messages (id, conversation_id, seq, role, text, model_id, effort, payload, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                params![
+                    message_ids[&m.id],
+                    new_conversation,
+                    seq as i64 + 1,
+                    role,
+                    m.text,
+                    m.model_id,
+                    m.effort,
+                    serde_json::to_string(&payload_of(&m))?,
+                    m.created_at
+                ],
+            )?;
+        }
+        for (file, message) in &files {
+            let Some(new_file) = file_ids.get(file) else { continue };
+            tx.execute(
+                "INSERT INTO chat_files (id, conversation_id, message_id, file_name, kind, size, pages, text, created_at)
+                 SELECT ?2, ?3, ?4, file_name, kind, size, pages, CASE WHEN ?5 THEN NULL ELSE text END, created_at
+                 FROM chat_files WHERE id = ?1",
+                params![file, new_file, new_conversation, message_ids[message], of_a_card.contains(file)],
+            )?;
+        }
+        Ok(())
+    })?;
+    get(db.conn(), &new_conversation)
 }
 
 /// [`delete_expired`] at the current time.
@@ -643,6 +777,15 @@ pub fn update_message(db: &mut Db, id: &str, patch: MessagePatch) -> Result<Chat
     if let Some(n) = patch.reasoning_tokens {
         m.reasoning_tokens = Some(n);
     }
+    if let Some(n) = patch.input_tokens {
+        m.input_tokens = Some(n);
+    }
+    if let Some(n) = patch.output_tokens {
+        m.output_tokens = Some(n);
+    }
+    if let Some(n) = patch.cached_tokens {
+        m.cached_tokens = Some(n);
+    }
     let payload = serde_json::to_string(&payload_of(&m))?;
     db.conn().execute(
         "UPDATE messages SET text = ?2, payload = ?3 WHERE id = ?1",
@@ -675,9 +818,12 @@ pub fn reset_message(db: &mut Db, id: &str) -> Result<ChatMessage> {
     m.answer = None;
     m.find = None;
     m.proposal = None;
-    // The run again decides what it sends and reports (D-65).
+    // The run again decides what it sends and reports (D-65, D-109).
     m.sent_effort = None;
     m.reasoning_tokens = None;
+    m.input_tokens = None;
+    m.output_tokens = None;
+    m.cached_tokens = None;
     let payload = serde_json::to_string(&payload_of(&m))?;
     db.conn().execute(
         "UPDATE messages SET text = '', payload = ?2 WHERE id = ?1",
@@ -1079,6 +1225,29 @@ mod tests {
         assert!(cleared.error.is_none());
         assert_eq!(cleared.text, "done");
         assert_eq!(cleared.draft, Some(card(None)));
+        // D-65, D-109: what the calls sent and reported is stored, and a new run starts without it.
+        let counted = update_message(
+            &mut db,
+            &m2.id,
+            MessagePatch {
+                sent_effort: Some("high".into()),
+                reasoning_tokens: Some(20),
+                input_tokens: Some(1_200),
+                output_tokens: Some(90),
+                cached_tokens: Some(800),
+                ..MessagePatch::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(counted, get_message(db.conn(), &m2.id).unwrap());
+        assert_eq!(
+            (counted.input_tokens, counted.output_tokens, counted.cached_tokens),
+            (Some(1_200), Some(90), Some(800))
+        );
+        let again = reset_message(&mut db, &m2.id).unwrap();
+        assert_eq!(again, get_message(db.conn(), &m2.id).unwrap());
+        assert_eq!((again.sent_effort, again.reasoning_tokens), (None, None));
+        assert_eq!((again.input_tokens, again.output_tokens, again.cached_tokens), (None, None, None));
         assert!(matches!(
             add_message(&mut db, "nope", user("x")),
             Err(CoreError::NotFound { .. })
@@ -1191,6 +1360,109 @@ mod tests {
             chat_file(db.conn(), &f),
             Err(CoreError::NotFound { .. })
         ));
+    }
+
+    /// FR-LLM-AS-16 (D-110).
+    #[test]
+    fn a_fork_is_a_separate_copy_with_nothing_left_open() {
+        use crate::assistant::parts::{ProposalRow, ProposedChange};
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = open(dir.path());
+        let c = create(
+            &mut db,
+            NewConversation {
+                title: "Hoses".into(),
+                scope_category_ids: Some(vec!["p1".into()]),
+                model_id: Some("m1".into()),
+                effort: Some("high".into()),
+            },
+        )
+        .unwrap();
+        db.conn()
+            .execute("UPDATE conversations SET history_budget = 9000 WHERE id = ?1", [&c.id])
+            .unwrap();
+        let attach = |id: Option<&str>| ChatAttachment {
+            name: "a.pdf".into(),
+            size: 10,
+            kind: FileKind::Pdf,
+            chat_file_id: id.map(str::to_string),
+        };
+        // A file a draft card was made from (the card is still open), and one a question was asked about.
+        let u1 = add_message(&mut db, &c.id, user("make a page")).unwrap();
+        let drafted = add_chat_file(&mut db, &c.id, &u1.id, "a.pdf", FileKind::Pdf, 10, 2, "draft source").unwrap();
+        let patch = MessagePatch { attachment: Some(attach(Some(&drafted))), ..MessagePatch::default() };
+        update_message(&mut db, &u1.id, patch).unwrap();
+        add_message(
+            &mut db,
+            &c.id,
+            NewMessage { role: ChatRole::Assistant, draft: Some(card(Some(&drafted))), ..user("") },
+        )
+        .unwrap();
+        let u2 = add_message(&mut db, &c.id, user("what does it say?")).unwrap();
+        let asked = add_chat_file(&mut db, &c.id, &u2.id, "b.pdf", FileKind::Pdf, 10, 1, "question source").unwrap();
+        let patch = MessagePatch { attachment: Some(attach(Some(&asked))), ..MessagePatch::default() };
+        update_message(&mut db, &u2.id, patch).unwrap();
+        // A proposal with one row done and one still waiting, and the tokens its reply used.
+        let row = |state| ProposalRow {
+            change: ProposedChange::Comment { task_id: "t".into(), key: "OPS-1".into(), text: "x".into() },
+            ticked: true,
+            state,
+            result: None,
+            result_id: None,
+        };
+        let proposal = Proposal { rows: vec![row(RowState::Done), row(RowState::Pending)], ..Proposal::default() };
+        let a2 = add_message(
+            &mut db,
+            &c.id,
+            NewMessage { role: ChatRole::Assistant, proposal: Some(proposal), ..user("done") },
+        )
+        .unwrap();
+        let patch = MessagePatch { input_tokens: Some(100), output_tokens: Some(5), ..MessagePatch::default() };
+        update_message(&mut db, &a2.id, patch).unwrap();
+        // A reply that is still being written, with its question.
+        add_message(&mut db, &c.id, user("and then?")).unwrap();
+        let busy = add_message(&mut db, &c.id, NewMessage { role: ChatRole::Assistant, ..user("") }).unwrap();
+        archive(&mut db, &c.id).unwrap();
+
+        let f = fork(&mut db, &c.id, " Hoses (fork) ", |id| id == busy.id).unwrap();
+        assert_ne!(f.id, c.id);
+        assert_eq!((f.title.as_str(), f.archived_at.as_deref()), ("Hoses (fork)", None));
+        assert_eq!(f.scope_category_ids, vec!["p1".to_string()]);
+        assert_eq!((f.model_id.as_deref(), f.effort.as_deref(), f.history_budget), (Some("m1"), Some("high"), Some(9000)));
+        let copy = messages(db.conn(), &f.id).unwrap();
+        // The unfinished reply and its question are not there; everything else is, in order.
+        let texts: Vec<&str> = copy.iter().map(|m| m.text.as_str()).collect();
+        assert_eq!(texts, ["make a page", "", "what does it say?", "done"]);
+        assert!(copy.iter().all(|m| m.copied && m.conversation_id == f.id));
+        let original = messages(db.conn(), &c.id).unwrap();
+        assert!(original.iter().all(|m| !m.copied) && original.len() == 6);
+        assert!(copy.iter().zip(&original).all(|(a, b)| a.id != b.id && a.created_at == b.created_at));
+        // The open card is discarded and the waiting row rejected, in the copy only.
+        let d = copy[1].draft.as_ref().unwrap();
+        assert!(d.discarded && !original[1].draft.as_ref().unwrap().discarded);
+        let states = |m: &ChatMessage| m.proposal.as_ref().unwrap().rows.iter().map(|r| r.state).collect::<Vec<_>>();
+        assert_eq!(states(&copy[3]), [RowState::Done, RowState::Rejected]);
+        assert_eq!(states(&original[3]), [RowState::Done, RowState::Pending]);
+        assert_eq!((copy[3].input_tokens, copy[3].output_tokens), (Some(100), Some(5)));
+        // The files are the copy's own rows: the card's without its text, the question's with it.
+        let file_of = |m: &ChatMessage| m.attachment.as_ref().unwrap().chat_file_id.clone().unwrap();
+        let (card_file, question_file) = (file_of(&copy[0]), file_of(&copy[2]));
+        assert!(card_file != drafted && question_file != asked);
+        assert_eq!(d.chat_file_id.as_deref(), Some(card_file.as_str()));
+        let (cf, qf) = (chat_file(db.conn(), &card_file).unwrap(), chat_file(db.conn(), &question_file).unwrap());
+        assert_eq!((cf.conversation_id.as_str(), cf.message_id.as_str(), cf.text), (f.id.as_str(), copy[0].id.as_str(), None));
+        assert_eq!((qf.message_id.as_str(), qf.text.as_deref(), qf.pages), (copy[2].id.as_str(), Some("question source"), 1));
+        // The original keeps its text, and goes on alone: deleting it leaves the fork whole.
+        assert_eq!(chat_file(db.conn(), &drafted).unwrap().text.as_deref(), Some("draft source"));
+        delete(&mut db, &c.id).unwrap();
+        assert_eq!(messages(db.conn(), &f.id).unwrap().len(), 4);
+        assert!(chat_file(db.conn(), &question_file).is_ok());
+        // The fork is a normal conversation: a new message is its own.
+        let next = add_message(&mut db, &f.id, user("next")).unwrap();
+        assert!(!next.copied);
+        // An empty title keeps the source's; an unknown conversation is an error.
+        assert_eq!(fork(&mut db, &f.id, "  ", |_| false).unwrap().title, "Hoses (fork)");
+        assert!(matches!(fork(&mut db, "nope", "x", |_| false), Err(CoreError::NotFound { .. })));
     }
 
     #[test]

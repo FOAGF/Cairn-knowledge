@@ -202,6 +202,11 @@ export const commands = {
 	archiveConversation: (id: string) => __TAURI_INVOKE<Conversation>("archive_conversation", { id }),
 	/**  Takes the conversation out of the archive. */
 	restoreConversation: (id: string) => __TAURI_INVOKE<Conversation>("restore_conversation", { id }),
+	/**
+	 *  FR-LLM-AS-16 (D-110): a copy of the conversation, named `title`, to continue separately. A
+	 *  reply that is still being written is left out.
+	 */
+	forkConversation: (id: string, title: string) => __TAURI_INVOKE<Conversation>("fork_conversation", { id, title }),
 	/**  Stops the conversation's running jobs, then deletes it with its messages and file texts. */
 	deleteConversation: (id: string) => __TAURI_INVOKE<null>("delete_conversation", { id }),
 	listMessages: (conversationId: string) => __TAURI_INVOKE<ChatMessage[]>("list_messages", { conversationId }),
@@ -816,6 +821,24 @@ export type ChatMessage = {
 	 *  `None` when the provider reported none.
 	 */
 	reasoningTokens: number | null,
+	/**
+	 *  D-109: tokens the provider reported for the message's calls, added up: what the model read
+	 *  (`input_tokens`: cached input included, and every round of a web search) and what it wrote
+	 *  (`output_tokens`, reasoning included). `None` when the provider reported no usage, and for
+	 *  messages from before 1.2.6.
+	 */
+	inputTokens: number | null,
+	outputTokens: number | null,
+	/**
+	 *  D-109: the part of `input_tokens` the provider read from its cache; `None` when it
+	 *  reported none.
+	 */
+	cachedTokens: number | null,
+	/**
+	 *  D-110: the message came with a fork ([`fork`]): it was written in the conversation the
+	 *  fork was made from, so its tokens are not part of this conversation's total.
+	 */
+	copied: boolean,
 	createdAt: string,
 	attachment: ChatAttachment | null,
 	steps: ChatStep[],
@@ -1596,6 +1619,9 @@ export type MessagePatch = {
 	extra?: string | null,
 	sentEffort?: string | null,
 	reasoningTokens?: number | null,
+	inputTokens?: number | null,
+	outputTokens?: number | null,
+	cachedTokens?: number | null,
 };
 
 export type ModelConfig = {

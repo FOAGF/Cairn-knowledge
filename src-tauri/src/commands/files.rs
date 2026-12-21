@@ -729,16 +729,28 @@ pub(crate) struct Ctx<'a> {
     pub sidecars: &'a Sidecars,
     /// Where streamed text goes when there is no app handle (tests).
     pub sink: Option<Arc<dyn Fn(String) + Send + Sync>>,
-    /// D-65: this job's model calls and the reasoning tokens they reported.
+    /// D-65, D-109: this job's model calls and the tokens they reported.
     pub tally: Tally,
 }
 
 /// D-65: what a job's model calls add up to: how many were made (attempts, so a failed one counts:
-/// its effort level was sent) and the reasoning tokens the provider reported.
+/// its effort level was sent) and the reasoning tokens the provider reported. D-109: also the
+/// input and output tokens, and the part of the input that was read from the provider's cache.
 #[derive(Default)]
 pub(crate) struct Tally {
     calls: AtomicU64,
     reasoning: AtomicU64,
+    input: AtomicU64,
+    output: AtomicU64,
+    cached: AtomicU64,
+}
+
+impl Tally {
+    /// A sum for the message: `None` when nothing was reported.
+    fn count(sum: &AtomicU64) -> Option<u32> {
+        let n = sum.load(Ordering::Relaxed);
+        (n > 0).then(|| u32::try_from(n).unwrap_or(u32::MAX))
+    }
 }
 
 impl Ctx<'_> {
@@ -783,9 +795,13 @@ impl Ctx<'_> {
             }
         };
         if let Ok(r) = &reply
-            && let Some(n) = r.usage.as_ref().and_then(|u| u.reasoning_tokens)
+            && let Some(u) = &r.usage
         {
-            self.tally.reasoning.fetch_add(n, Ordering::Relaxed);
+            self.tally.input.fetch_add(u.input_tokens, Ordering::Relaxed);
+            self.tally.output.fetch_add(u.output_tokens, Ordering::Relaxed);
+            // The cached part is never more than the input it is a part of.
+            self.tally.cached.fetch_add(u.cached_tokens.unwrap_or(0).min(u.input_tokens), Ordering::Relaxed);
+            self.tally.reasoning.fetch_add(u.reasoning_tokens.unwrap_or(0), Ordering::Relaxed);
         }
         reply
     }
@@ -806,10 +822,17 @@ impl Ctx<'_> {
         cairn_core::replies::json_object(&second.text).ok_or_else(llm::unreadable)
     }
 
-    /// D-65: the reasoning tokens of this job's calls so far; `None` when none were reported.
-    pub(crate) fn reasoning_tokens(&self) -> Option<u32> {
-        let n = self.tally.reasoning.load(Ordering::Relaxed);
-        (n > 0).then(|| u32::try_from(n).unwrap_or(u32::MAX))
+    /// D-65, D-109: what the job's calls reported so far, for the message: the effort level sent
+    /// and the tokens (reasoning, input, output, cached input).
+    pub(crate) fn usage_patch(&self, level: Option<String>) -> MessagePatch {
+        MessagePatch {
+            sent_effort: self.sent_effort(level),
+            reasoning_tokens: Tally::count(&self.tally.reasoning),
+            input_tokens: Tally::count(&self.tally.input),
+            output_tokens: Tally::count(&self.tally.output),
+            cached_tokens: Tally::count(&self.tally.cached),
+            ..MessagePatch::default()
+        }
     }
 
     /// D-65: the effort level the job's calls sent, for the message: `""` when none was sent or
@@ -1037,9 +1060,7 @@ pub(crate) async fn run_job(ctx: &Ctx<'_>, job: Job) {
                     steps: Some(progress.steps.clone()),
                     draft: done.card,
                     error: Some(None),
-                    sent_effort: ctx.sent_effort(level.clone()),
-                    reasoning_tokens: ctx.reasoning_tokens(),
-                    ..MessagePatch::default()
+                    ..ctx.usage_patch(level.clone())
                 },
             )
             .await;
@@ -1056,9 +1077,7 @@ pub(crate) async fn run_job(ctx: &Ctx<'_>, job: Job) {
                         message: e.error.message,
                         can_use_as_is: e.can_use_as_is || progress.text_ready,
                     })),
-                    sent_effort: ctx.sent_effort(level),
-                    reasoning_tokens: ctx.reasoning_tokens(),
-                    ..MessagePatch::default()
+                    ..ctx.usage_patch(level)
                 },
             )
             .await;

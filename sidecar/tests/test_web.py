@@ -71,6 +71,15 @@ def test_evidence_from_each_format(name, stream, mock):
         assert leak not in r["text"] and not any(leak in d for d in deltas)
 
 
+# D-109: the input count is everything the model read, cached input and every search round included,
+# and the cached part is reported next to it, whatever shape the provider's usage has.
+@pytest.mark.parametrize("stream", [False, True], ids=["nostream", "stream"])
+@pytest.mark.parametrize("name", NAMES)
+def test_usage_counts_cached_input_on_each_format(name, stream, mock):
+    r, _ = web_run(mock, name, stream=stream)
+    assert r["usage"] == {"input_tokens": 60, "output_tokens": 3, "cached_tokens": 40}
+
+
 def test_claude_streamed_text_keeps_both_sides_of_the_search(mock):
     r, deltas = web_run(mock, "foundry_claude", stream=True)
     assert r["text"] == "I'll search. Python 3.15.0 is the latest."

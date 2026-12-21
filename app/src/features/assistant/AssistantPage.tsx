@@ -4,7 +4,7 @@ import { createConversation, restoreConversation, updateConversation, useConvers
 import { effortLevels, getModelsSnapshot, getProvidersSnapshot, useModels, useProviders, usableModels } from '@/api/providers'
 import { readSettings, useSettings } from '@/api/settings'
 import { Archive, ArchiveRestore, Sparkles, UploadCloud } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { TintIcon } from '@/components/shared/tint'
 import { Button } from '@/components/ui/button'
@@ -261,7 +261,15 @@ export default function AssistantPage() {
             // (retry, draft cards, proposals); links still open.
             <fieldset disabled={archived} className="mx-auto min-w-0 max-w-3xl space-y-6 px-2 py-2">
               {messages.map((m, i) => (
-                <MessageView key={m.id} message={m} web={m.role === 'user' && askedWeb(messages[i + 1])} />
+                <Fragment key={m.id}>
+                  <MessageView message={m} web={m.role === 'user' && askedWeb(messages[i + 1])} />
+                  {/* FR-LLM-AS-16: where the copy ends and the fork's own messages begin. */}
+                  {m.copied && !messages[i + 1]?.copied && (
+                    <p data-fork-point className="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+                      {a.forkPoint}
+                    </p>
+                  )}
+                </Fragment>
               ))}
               {uploading !== undefined && <UploadingIndicator fraction={uploading} />}
               <div ref={bottom} />

@@ -105,6 +105,11 @@ def anthropic_stream(model, stop="end_turn"):
         ("message_stop", {"type": "message_stop"})])
 
 
+# D-109: a web search reads far more than was sent, most of it from the provider's cache. Every route
+# reports 60 tokens read in all, 40 of them from the cache, each in its own shape.
+WEB_CLAUDE_USAGE = {"input_tokens": 5, "cache_creation_input_tokens": 15, "cache_read_input_tokens": 40, "output_tokens": 3}
+WEB_CHAT_USAGE = {"prompt_tokens": 60, "completion_tokens": 3, "total_tokens": 63, "prompt_tokens_details": {"cached_tokens": 40}}
+
 WEB_PAGES = [("https://www.python.org/downloads/", "Download Python | Python.org", "Latest: Python 3.15.0"),
              ("https://docs.python.org/3/whatsnew/3.15.html", "What's new in Python 3.15", "Python 3.15 is the latest")]
 
@@ -138,9 +143,11 @@ def ds_next(body, sc):
 
 def ds_chat(model, body, sc, stream):
     act = ds_next(body, sc)
-    usage = {"prompt_tokens": 5, "completion_tokens": 3, "total_tokens": 8}
+    usage = {"prompt_tokens": 5, "completion_tokens": 3, "total_tokens": 8,
+             "prompt_cache_hit_tokens": 2, "prompt_cache_miss_tokens": 3}
     if not stream:
         r = chat_response(model)
+        r["usage"] = usage
         msg = r["choices"][0]["message"]
         if act[0] == "call":
             msg["content"] = None
@@ -218,7 +225,7 @@ def anthropic_web_response(model, body):
                                      for u, ti, _ in WEB_PAGES]},
                         {"type": "text", "text": "Python 3.15.0 is the latest. ", "citations": [cites[0]]},
                         {"type": "text", "text": "It has new features.", "citations": [cites[1], cites[0]]}],
-            "usage": {"input_tokens": 5, "output_tokens": 3, "server_tool_use": {"web_search_requests": min(1, tool.get("max_uses", 1))}}}
+            "usage": {**WEB_CLAUDE_USAGE, "server_tool_use": {"web_search_requests": min(1, tool.get("max_uses", 1))}}}
 
 
 def anthropic_web_stream(model, slow=False):
@@ -245,7 +252,7 @@ def anthropic_web_stream(model, slow=False):
            ("content_block_delta", {"type": "content_block_delta", "index": 3, "delta": {"type": "citations_delta", "citation": cites[0]}}),
            ("content_block_stop", {"type": "content_block_stop", "index": 3}),
            ("message_delta", {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": None},
-                              "usage": {"output_tokens": 3, "server_tool_use": {"web_search_requests": 1}}}),
+                              "usage": {**WEB_CLAUDE_USAGE, "server_tool_use": {"web_search_requests": 1}}}),
            ("message_stop", {"type": "message_stop"})]
     return _sse(ev)
 
@@ -253,6 +260,7 @@ def anthropic_web_stream(model, slow=False):
 def chat_web_response(model):
     r = chat_response(model)
     r["choices"][0]["message"]["content"] = "Python 3.15.0 is the latest."
+    r["usage"] = WEB_CHAT_USAGE
     r["choices"][0]["message"]["annotations"] = [
         {"type": "url_citation", "url_citation": {"url": u, "title": ti, "start_index": 0, "end_index": 5}} for u, ti, _ in WEB_PAGES + WEB_PAGES[:1]]
     return r
@@ -265,6 +273,7 @@ def responses_web(model, status="completed"):
     msg["content"][0]["annotations"] = [{"type": "url_citation", "url": u, "title": ti, "start_index": 0, "end_index": 5}
                                         for u, ti, _ in WEB_PAGES + WEB_PAGES[:1]]
     r["output"] = [{"type": "web_search_call", "id": "ws_1", "status": "completed", "action": {"type": "search", "query": "latest python"}}, msg]
+    r["usage"] = {"input_tokens": 60, "input_tokens_details": {"cached_tokens": 40}, "output_tokens": 3, "total_tokens": 63}
     return r
 
 
@@ -294,7 +303,9 @@ def chat_web_stream(model):
                 "choices": [{"index": 0, "delta": delta, "finish_reason": fin}]}
     ann = [{"type": "url_citation", "url_citation": {"url": u, "title": ti, "start_index": 0, "end_index": 5}} for u, ti, _ in WEB_PAGES]
     return _sse([(None, ch({"role": "assistant", "content": ""})), (None, ch({"content": "Python 3.15.0 "})),
-                 (None, ch({"content": "is the latest.", "annotations": ann})), (None, ch({}, "stop")), (None, "[DONE]")])
+                 (None, ch({"content": "is the latest.", "annotations": ann})), (None, ch({}, "stop")),
+                 (None, {"id": "chatcmpl-1", "object": "chat.completion.chunk", "created": 1, "model": model, "choices": [], "usage": WEB_CHAT_USAGE}),
+                 (None, "[DONE]")])
 
 
 def make_handler(state):

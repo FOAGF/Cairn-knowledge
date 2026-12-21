@@ -89,6 +89,7 @@ The Chinese interface (NFR-I18N-2, D-79) uses these words for Cairn's core terms
 | English | 中文 | Note |
 |---|---|---|
 | Conversation | 对话 | |
+| Fork (a conversation) | 创建分支；the copy is 分支 | proposed with FR-LLM-AS-16, not yet approved |
 | Template | 模板 | |
 | Sources (cited) | 来源 | |
 | AI provider | AI 服务商 | |

@@ -319,6 +319,9 @@ def complete(rid, p):
     eff = (p.get("target") or {}).get("effort") or {}
     if eff.get("enabled") and (p.get("effort") or eff.get("default_level")):
         usage["reasoning_tokens"] = 10
+    # D-109: a web search reads far more than was sent, most of it from the provider's cache.
+    if web is not None:
+        usage.update(input_tokens=40, cached_tokens=30)
     result = {"text": reply, "model": "fake", "usage": usage, "finish_reason": finish}
     if web is not None:
         result["web"] = web

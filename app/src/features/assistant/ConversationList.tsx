@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, ChevronRight, FileUp, MessageSquare, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronRight, FileUp, GitFork, MessageSquare, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -11,10 +11,10 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { useT } from '@/i18n'
 import { timeAgo, timeUntil } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { archiveConversation, type Conversation, restoreConversation, useConversationList, useDeleteConversation, useUpdateConversation } from '@/api/conversations'
+import { archiveConversation, type Conversation, forkConversation, restoreConversation, useConversationList, useDeleteConversation, useUpdateConversation } from '@/api/conversations'
 
-/** Saved conversations: search, rename, archive (FR-LLM-AS-5). Archived ones sit in a collapsed
- *  section with the time left; only they can be deleted (FR-LLM-AS-13). */
+/** Saved conversations: search, rename, fork, archive (FR-LLM-AS-5, FR-LLM-AS-16). Archived ones sit
+ *  in a collapsed section with the time left; only they can be deleted (FR-LLM-AS-13). */
 export function ConversationList({ activeId }: { activeId?: string }) {
   const navigate = useNavigate()
   const conversations = useConversationList()
@@ -49,6 +49,17 @@ export function ConversationList({ activeId }: { activeId?: string }) {
       (e) => toast.error(errorMessage(e)),
     )
   const restore = (c: Conversation) => void restoreConversation(c.id).catch(toastError)
+  // FR-LLM-AS-16: the copy opens at once, so what is typed next goes to the fork.
+  const fork = (c: Conversation) =>
+    void forkConversation(c.id, tc.forkTitle(c.title)).then((copy) => {
+      navigate(`/assistant/${copy.id}`)
+      toast.success(tc.forked, { description: tc.forkedDescription })
+    }, toastError)
+  const forkItem = (c: Conversation) => (
+    <DropdownMenuItem onClick={() => fork(c)}>
+      <GitFork /> {tc.fork}
+    </DropdownMenuItem>
+  )
 
   const row = (c: Conversation) => (
     <li key={c.id}>
@@ -79,6 +90,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
                 <DropdownMenuItem onClick={() => restore(c)}>
                   <ArchiveRestore /> {t.common.restore}
                 </DropdownMenuItem>
+                {forkItem(c)}
                 <DropdownMenuItem variant="destructive" onClick={() => setDeleting(c)}>
                   <Trash2 /> {tc.deleteNow}
                 </DropdownMenuItem>
@@ -88,6 +100,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
                 <DropdownMenuItem onClick={() => setRenaming({ id: c.id, title: c.title })}>
                   <Pencil /> {t.common.rename}
                 </DropdownMenuItem>
+                {forkItem(c)}
                 <DropdownMenuItem onClick={() => archive(c)}>
                   <Archive /> {t.common.archive}
                 </DropdownMenuItem>

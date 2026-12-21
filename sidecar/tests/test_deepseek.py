@@ -53,6 +53,7 @@ def test_search_then_answer_with_the_cited_page(mock, stream):
     assert r["web"] == {"searches": 1, "sources": [{"url": URLS[0], "title": "Download Python | Python.org", "cited_text": ""}]}
     assert r["finish_reason"] == "stop"
     assert r["usage"]["input_tokens"] == 10  # two rounds, added up
+    assert r["usage"]["cached_tokens"] == 4  # D-109: DeepSeek's cache hits, added up as well
     assert ("".join(deltas) == r["text"]) if stream else deltas == []
 
     first, second = chats(mock)

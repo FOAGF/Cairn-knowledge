@@ -13,7 +13,7 @@ import { AnswerView } from './AnswerView'
 import { DraftCard } from './DraftCard'
 import { FileChip } from './FileChip'
 import { FindList } from './FindList'
-import { isRunning } from './messages'
+import { isRunning, tokenNote, tokensOf } from './messages'
 import { ProposalCard } from './ProposalCard'
 
 /**
@@ -123,6 +123,7 @@ function effortNote(m: ChatMessage, t: Messages): string {
 export function MessageView({ message, web }: { message: ChatMessage; web?: boolean }) {
   const running = isRunning(message)
   const t = useT()
+  const tokens = tokensOf([message])
   // The streamed text belongs to the job; forget it once the job has ended (card, answer or error).
   useEffect(() => {
     if (!running) clearStream(message.id)
@@ -163,6 +164,12 @@ export function MessageView({ message, web }: { message: ChatMessage; web?: bool
             {message.modelLabel}
             {effortNote(message, t)}
             {message.reasoningTokens ? t.assistant.message.thoughtFor(message.reasoningTokens.toLocaleString()) : ''}
+            {tokens && (
+              <span data-tokens title={t.assistant.message.tokensHint}>
+                {' · '}
+                {tokenNote(tokens, t)}
+              </span>
+            )}
           </p>
         )}
       </div>

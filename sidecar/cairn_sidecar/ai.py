@@ -298,6 +298,15 @@ def _usage(u):
         if isinstance(n, int) and not isinstance(n, bool) and n > 0:
             out["reasoning_tokens"] = n
             break
+    # D-109: the part of the input read from the provider's cache, where LiteLLM puts it:
+    # `prompt_tokens_details` (Chat Completions; Claude's cache reads; DeepSeek's cache hits) or
+    # `input_tokens_details` (Responses API). It is part of `input_tokens` on every route: LiteLLM adds
+    # Claude's cache reads and writes to `prompt_tokens`.
+    for details in ("prompt_tokens_details", "input_tokens_details"):
+        n = _field(get(details), "cached_tokens") if get(details) is not None else None
+        if isinstance(n, int) and not isinstance(n, bool) and n > 0:
+            out["cached_tokens"] = min(n, out["input_tokens"])
+            break
     return out
 
 

@@ -100,6 +100,25 @@ pub async fn restore_conversation(
     Ok(c)
 }
 
+/// FR-LLM-AS-16 (D-110): a copy of the conversation, named `title`, to continue separately. A
+/// reply that is still being written is left out.
+#[tauri::command]
+#[specta::specta]
+pub async fn fork_conversation(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    jobs: State<'_, Arc<Jobs>>,
+    id: String,
+    title: String,
+) -> ApiResult<Conversation> {
+    let jobs = Arc::clone(&jobs);
+    let c = state
+        .with_db(move |db| conversations::fork(db, &id, &title, |m| jobs.is_running(m)))
+        .await?;
+    emit_changed(&app, CHANGED);
+    Ok(c)
+}
+
 /// FR-LLM-AS-13: deletes the conversations whose archive time is up. Blocking (the backup thread
 /// calls it every minute); cheap when nothing has expired.
 pub fn delete_expired(app: &AppHandle) {

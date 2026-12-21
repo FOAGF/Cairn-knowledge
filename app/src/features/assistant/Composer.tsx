@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { effortLevels, useModelList, useProviderList, webSearchModel } from '@/api/providers'
 import { useSettings } from '@/api/settings'
 import { useHistoryUsage, widenHistory } from '@/api/assistant'
+import { useMessages } from '@/api/conversations'
 import { errorMessage } from '@/api/client'
 import { Brain, ChevronDown, FolderKanban, Globe, Info, Paperclip, SendHorizontal, TriangleAlert, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -19,6 +20,7 @@ import { useT } from '@/i18n'
 import type { Effort } from '@/lib/types'
 import { FileChip } from './FileChip'
 import { attachmentKind } from './fileDraft'
+import { tokenNote, tokensOf } from './messages'
 import { useReferences } from './references'
 import { blanksOf } from './suggestions'
 import { useCategoryList } from '@/api/categories'
@@ -121,6 +123,11 @@ export function Composer({
   const large = !!file && file.size > settings.largeFileWarningMB * 1024 * 1024 // FR-KN-UP-2: warning only
   const queryClient = useQueryClient()
   const usage = useHistoryUsage(conversationId, modelId || null).data
+  // D-109: what the conversation's replies used together (the same query the page shows them from).
+  // D-110: in a fork, only the replies written since; the copied ones were counted where they were written.
+  const stored = useMessages(conversationId).data ?? []
+  const forked = stored.some((m) => m.copied)
+  const total = tokensOf(stored.filter((m) => !m.copied))
   // D-91: the conversation's model when it can search, else the web search model for this message.
   const fallback = model?.webSearch ? null : webSearchModel(providers, models, settings.webSearchModelId)?.model
   const webSupported = !!model?.webSearch || !!fallback
@@ -326,13 +333,18 @@ export function Composer({
           {c.webOn}
         </p>
       )}
-      {usage && (
-        <div className={cn('mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-2 text-xs', usage.percentLeft < 25 ? 'text-tint-amber-fg' : 'text-muted-foreground')}>
-          <span>{c.historyLeft(Math.round(usage.percentLeft))}</span>
-          {usage.canWiden && (
+      {(usage || total) && (
+        <div className={cn('mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-2 text-xs', usage && usage.percentLeft < 25 ? 'text-tint-amber-fg' : 'text-muted-foreground')}>
+          {usage && <span>{c.historyLeft(Math.round(usage.percentLeft))}</span>}
+          {usage?.canWiden && (
             <Button type="button" size="xs" variant="outline" onClick={widen}>{c.widen}</Button>
           )}
-          {usage.atModelLimit && <span>{c.oldestDropped}</span>}
+          {usage?.atModelLimit && <span>{c.oldestDropped}</span>}
+          {total && (
+            <span data-conversation-tokens title={t.assistant.message.tokensHint} className="text-muted-foreground">
+              {(forked ? c.forkTokens : c.conversationTokens)(tokenNote(total, t))}
+            </span>
+          )}
         </div>
       )}
       {fileError && (

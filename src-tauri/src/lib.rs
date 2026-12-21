@@ -155,6 +155,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::conversations::update_conversation,
             commands::conversations::archive_conversation,
             commands::conversations::restore_conversation,
+            commands::conversations::fork_conversation,
             commands::conversations::delete_conversation,
             commands::conversations::list_messages,
             commands::conversations::add_message,

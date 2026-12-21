@@ -15,13 +15,17 @@ export const tasks = {
     list: 'List',
     board: 'Board',
     search: 'Search tasks',
-    /** A filter's first choice, e.g. "Status: all". */
+    /** A filter with nothing ticked, e.g. "Status: all". */
     all: (filter: string) => `${filter}: all`,
-    active: 'Active (in progress + blocked)',
+    /** A filter with several values ticked, e.g. "Status: 2". */
+    picked: (filter: string, n: number) => `${filter}: ${n}`,
+    selectAll: 'Select all',
+    clearAll: 'Clear all',
     label: 'Label',
     due: 'Due',
     dueOptions: { overdue: 'Overdue', today: 'Due today', week: 'Due this week', none: 'No due date' },
-    clear: 'Clear',
+    useDefault: 'Use default filter',
+    defaultHint: 'No filters, sorted by due date, closed tasks hidden',
     sortBy: 'Sort by',
     sort: 'Sort:',
     sortOptions: { due: 'Due date', priority: 'Priority', created: 'Created', updated: 'Updated', key: 'Key' },
@@ -105,6 +109,23 @@ export const tasks = {
     subtaskOf: 'Is sub-task of (the picked task becomes the parent)',
     search: 'Search by key or title',
     noTasks: 'No matching tasks.',
+    /** FR-TASK-LN-4: why a picked link can't be made. `key` may be `theNewTask`. */
+    problem: {
+      hasParent: (key: string) => `${key} already has a parent task.`,
+      hasSubtasks: (key: string) => `${key} has sub-tasks, so it can’t become a sub-task.`,
+      isSubtask: (key: string) => `${key} is a sub-task itself, and sub-tasks can’t have sub-tasks.`,
+    },
+    theNewTask: 'The new task',
+    fixLinks: 'Remove the links marked red to create the task.',
+    newDescription: 'Link the new task to any task, including tasks in other categories.',
+    addSubtask: 'Add sub-task',
+    /** A chosen link in the New task dialog, seen from the new task. */
+    chip: {
+      relates: (key: string) => `Relates to ${key}`,
+      parentOf: (key: string) => `Parent of ${key}`,
+      subtaskOf: (key: string) => `Sub-task of ${key}`,
+    },
+    removeChip: (key: string) => `Don’t link ${key}`,
     pageTitle: 'Link a knowledge page',
     pageDescription: (key: string) => `Pick a page related to ${key}.`,
     searchPages: 'Search pages',
@@ -126,6 +147,17 @@ export const tasks = {
     titlePlaceholder: 'What needs to be done?',
     create: 'Create task',
     created: (key: string) => `Created ${key}`,
+    /** D-105: the links field. */
+    links: 'Task links',
+  },
+  /** FR-TASK-DU-1: the duplicate check of a new task. */
+  similar: {
+    title: 'Similar tasks',
+    warning: 'A task like this may already exist.',
+    likely: 'Likely the same task',
+    score: (percent: number) => `${percent}% similar`,
+    link: 'Link',
+    linkLabel: (key: string) => `Link ${key} as related`,
   },
   history: {
     /** An empty value before or after a change. */

@@ -1,5 +1,5 @@
-import { FileText } from 'lucide-react'
-import { Children, type ReactNode, useEffect, useMemo, useState } from 'react'
+import { Check, Copy, FileText } from 'lucide-react'
+import { Children, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown, { type Options } from 'react-markdown'
 import { Link } from 'react-router'
 import remarkGfm from 'remark-gfm'
@@ -16,6 +16,7 @@ import { useGlossary } from '@/api/glossary'
 import { firstPerEntry, type TermMatcher } from '@/lib/glossary'
 import { useT } from '@/i18n'
 import { GlossaryTerm, useGlossaryMatcher } from './GlossaryTerm'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 export function TaskMention({ taskKey }: { taskKey: string }) {
@@ -106,6 +107,61 @@ function ExternalLink({ href, children }: { href: string; children: ReactNode })
     >
       {children}
     </a>
+  )
+}
+
+/** Puts text on the clipboard; the older copy command is the fallback where the clipboard API is missing or refused. */
+async function copyText(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text)
+    return
+  } catch {
+    // Falls through to the copy command.
+  }
+  const area = document.createElement('textarea')
+  area.value = text
+  area.style.position = 'fixed'
+  area.style.opacity = '0'
+  document.body.appendChild(area)
+  area.select()
+  const done = document.execCommand('copy')
+  area.remove()
+  if (!done) throw new Error('copy refused')
+}
+
+/** A code block with a *Copy* button in its top-right corner; it shows a tick for a moment after copying. */
+function CodeBlock({ children }: { children?: ReactNode }) {
+  const ref = useRef<HTMLPreElement>(null)
+  const [copied, setCopied] = useState(false)
+  const m = useT().shared.markdown
+  useEffect(() => {
+    if (!copied) return
+    const id = setTimeout(() => setCopied(false), 1500)
+    return () => clearTimeout(id)
+  }, [copied])
+  const copy = () =>
+    // Without the block's last line break, so a paste into a one-line field stays on one line.
+    copyText((ref.current?.textContent ?? '').replace(/\n$/, '')).then(
+      () => setCopied(true),
+      () => toastError(m.copyFailed),
+    )
+  return (
+    // `selectable`: positioned for the button, the box would otherwise highlight solid when selected (NFR-UX-5).
+    <div className="selectable relative my-4">
+      <pre ref={ref} className="my-0 pr-12">
+        {children}
+      </pre>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="absolute top-2 right-2 text-muted-foreground hover:bg-background hover:text-foreground"
+        aria-label={copied ? m.copied : m.copy}
+        title={copied ? m.copied : m.copy}
+        onClick={() => void copy()}
+      >
+        {copied ? <Check /> : <Copy />}
+      </Button>
+    </div>
   )
 }
 
@@ -213,6 +269,7 @@ export function MarkdownView({
         rehypePlugins={rehypePlugins}
         urlTransform={(url) => url}
         components={{
+          pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
           span: ({ node: _n, children, ...rest }) => {
             const id = (rest as { 'data-glossary'?: string })['data-glossary']
             const entry = id ? entries?.find((e) => e.id === id) : undefined

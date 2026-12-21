@@ -75,6 +75,10 @@ export const commands = {
 	addTaskComment: (taskId: string, text: string) => __TAURI_INVOKE<TaskComment>("add_task_comment", { taskId, text }),
 	updateTaskComment: (id: string, text: string) => __TAURI_INVOKE<TaskComment>("update_task_comment", { id, text }),
 	deleteTaskComment: (id: string) => __TAURI_INVOKE<null>("delete_task_comment", { id }),
+	/**  UI-TASK-1, D-105: a new task with the links chosen in the dialog, all or nothing. */
+	createTaskWithLinks: (input: NewTask, links: NewTaskLink[]) => __TAURI_INVOKE<Task>("create_task_with_links", { input, links }),
+	/**  FR-TASK-LN-4: the tasks that have a parent and those that have sub-tasks, for the link picker. */
+	taskLinkRoles: () => __TAURI_INVOKE<LinkRoles>("task_link_roles"),
 	addTaskLink: (linkType: TaskLinkType, fromTaskId: string, toTaskId: string) => __TAURI_INVOKE<TaskLink>("add_task_link", { linkType, fromTaskId, toTaskId }),
 	removeTaskLink: (id: string) => __TAURI_INVOKE<null>("remove_task_link", { id }),
 	/**  Debug builds only: inserts the prototype's sample tasks where missing. */
@@ -198,6 +202,11 @@ export const commands = {
 	archiveConversation: (id: string) => __TAURI_INVOKE<Conversation>("archive_conversation", { id }),
 	/**  Takes the conversation out of the archive. */
 	restoreConversation: (id: string) => __TAURI_INVOKE<Conversation>("restore_conversation", { id }),
+	/**
+	 *  FR-LLM-AS-16 (D-110): a copy of the conversation, named `title`, to continue separately. A
+	 *  reply that is still being written is left out.
+	 */
+	forkConversation: (id: string, title: string) => __TAURI_INVOKE<Conversation>("fork_conversation", { id, title }),
 	/**  Stops the conversation's running jobs, then deletes it with its messages and file texts. */
 	deleteConversation: (id: string) => __TAURI_INVOKE<null>("delete_conversation", { id }),
 	listMessages: (conversationId: string) => __TAURI_INVOKE<ChatMessage[]>("list_messages", { conversationId }),
@@ -253,6 +262,14 @@ export const commands = {
 	 *  "likely the same topic".
 	 */
 	findDuplicates: (input: DuplicateInput) => __TAURI_INVOKE<DuplicateReport>("find_duplicates", { input }),
+	/**
+	 *  FR-TASK-DU-1: existing tasks similar to a task that isn't created yet (the New task dialog and
+	 *  the assistant's proposed task). The new task's pieces (`vectors::draft_task_pieces`) are
+	 *  embedded as documents and compared with the indexed tasks of all categories, open and closed;
+	 *  keyword search on the title while the index isn't ready. Ranked by
+	 *  `checks::rank_task_duplicates` with Settings › Knowledge "likely the same task". No model call.
+	 */
+	findTaskDuplicates: (input: TaskDuplicateInput) => __TAURI_INVOKE<TaskDuplicateReport>("find_task_duplicates", { input }),
 	/**  FR-KN-DV-3 on the default model (`keep-one-topic`). */
 	keepOneTopic: (input: KeepTopicInput) => __TAURI_INVOKE<DraftText>("keep_one_topic", { input }),
 	/**  FR-KN-GL-7 *Ignore*: the term is not suggested in this category again. */
@@ -804,6 +821,24 @@ export type ChatMessage = {
 	 *  `None` when the provider reported none.
 	 */
 	reasoningTokens: number | null,
+	/**
+	 *  D-109: tokens the provider reported for the message's calls, added up: what the model read
+	 *  (`input_tokens`: cached input included, and every round of a web search) and what it wrote
+	 *  (`output_tokens`, reasoning included). `None` when the provider reported no usage, and for
+	 *  messages from before 1.2.6.
+	 */
+	inputTokens: number | null,
+	outputTokens: number | null,
+	/**
+	 *  D-109: the part of `input_tokens` the provider read from its cache; `None` when it
+	 *  reported none.
+	 */
+	cachedTokens: number | null,
+	/**
+	 *  D-110: the message came with a fork ([`fork`]): it was written in the conversation the
+	 *  fork was made from, so its tokens are not part of this conversation's total.
+	 */
+	copied: boolean,
 	createdAt: string,
 	attachment: ChatAttachment | null,
 	steps: ChatStep[],
@@ -1457,6 +1492,15 @@ export type LinkKind =
 /**  Task ↔ page. */
 "page";
 
+/**
+ *  Which tasks already have a parent and which have sub-tasks, so a link picker can leave out the
+ *  tasks a parent / sub-task link would be refused for (FR-TASK-LN-4).
+ */
+export type LinkRoles = {
+	withParent: string[],
+	withSubtasks: string[],
+};
+
 export type LinkTo = {
 	kind: LinkKind,
 	/**  The task or page id. */
@@ -1575,6 +1619,9 @@ export type MessagePatch = {
 	extra?: string | null,
 	sentEffort?: string | null,
 	reasoningTokens?: number | null,
+	inputTokens?: number | null,
+	outputTokens?: number | null,
+	cachedTokens?: number | null,
 };
 
 export type ModelConfig = {
@@ -1684,6 +1731,13 @@ export type NewGroupName = {
 	description: string,
 };
 
+/**  A link chosen in the New task dialog (UI-TASK-1, D-105), seen from the new task. */
+export type NewLinkKind = "relates" | 
+/**  The new task is the parent of `task_id`. */
+"parentOf" | 
+/**  The new task is a sub-task of `task_id`. */
+"subtaskOf";
+
 export type NewMessage = {
 	role: ChatRole,
 	text: string,
@@ -1743,6 +1797,11 @@ export type NewTask = {
 	priority?: Priority | null,
 	labels?: string[] | null,
 	dueDate?: string | null,
+};
+
+export type NewTaskLink = {
+	kind: NewLinkKind,
+	taskId: string,
 };
 
 /**  What the card shows. A missing or damaged file is "nothing fetched yet". */
@@ -2164,6 +2223,11 @@ export type Settings = {
 	 *  "likely the same topic".
 	 */
 	duplicateScore: number | null,
+	/**
+	 *  FR-TASK-DU-1: similar tasks at or above this similarity (0..1) are marked "likely the same
+	 *  task" when a task is created.
+	 */
+	taskDuplicateScore: number | null,
 	/**  FR-KN-SV-4: pages whose checks run at the same time in *Check all unchecked*. */
 	checksAtOnce: number,
 	/**  FR-RAG-EM-1a: the embedding model is unloaded after this many idle minutes. */
@@ -2201,6 +2265,11 @@ export type Settings = {
 	externalRoot: string | null,
 	/**  FR-KN-EXT-9: every start warns when `switch-backups` is larger than this (GB, 1024³ bytes). */
 	switchBackupWarnGb: number | null,
+	/**
+	 *  FR-TASK-UI-1, D-103: the Tasks page's saved filter, as the page's URL query without the
+	 *  search text (e.g. `view=board&category=…&category=…`). Empty is the default filter.
+	 */
+	taskFilter: string,
 };
 
 /**  Only the fields that are `Some` change. For the model ids, an empty string clears the choice. */
@@ -2216,6 +2285,7 @@ export type SettingsPatch = {
 	wordWarningThreshold?: number | null,
 	largeFileWarningMB?: number | null,
 	duplicateScore?: number | null,
+	taskDuplicateScore?: number | null,
 	checksAtOnce?: number | null,
 	embeddingIdleTimeoutMin?: number | null,
 	assistantMinRelevance?: number | null,
@@ -2230,6 +2300,7 @@ export type SettingsPatch = {
 	backupKeep?: number | null,
 	welcomeDone?: boolean | null,
 	switchBackupWarnGb?: number | null,
+	taskFilter?: string | null,
 };
 
 /**  Both workers. Returned by `sidecar_status` and sent as an event whenever either changes. */
@@ -2373,6 +2444,29 @@ export type TaskDraftInput = {
 	commentIds: string[],
 	/**  Streams the draft as `LlmDelta`; also the *Stop* id. */
 	streamId?: string | null,
+};
+
+/**  One task found by the duplicate check of a new task (FR-TASK-DU-1). */
+export type TaskDuplicateHit = {
+	task: Task,
+	/**  Similarity 0..1 (the task's best piece); 0 from the keyword fallback. */
+	score: number | null,
+	/**  At or above Settings › Knowledge "likely the same task". */
+	likely: boolean,
+};
+
+export type TaskDuplicateInput = {
+	categoryId: string,
+	title: string,
+	description: string,
+	/**  Tasks not to list: those already chosen as links of the new task. */
+	excludeTaskIds: string[],
+};
+
+export type TaskDuplicateReport = {
+	hits: TaskDuplicateHit[],
+	/**  How far the index is (FR-RAG-IX-6); `unavailable` = keyword fallback. */
+	meaning: MeaningStatus,
 };
 
 /**  Filters for the list view (FR-TASK-UI-1). Every field is optional; empty lists mean "any". */

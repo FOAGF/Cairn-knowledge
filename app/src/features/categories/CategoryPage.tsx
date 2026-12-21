@@ -108,7 +108,7 @@ function Description({ category }: { category: Category }) {
     )
   return (
     <div className="mt-3 max-w-3xl">
-      <p className={cn('text-base leading-relaxed', category.description ? 'text-foreground/85' : 'text-muted-foreground italic')}>
+      <p className={cn('text-base leading-relaxed', category.description && 'selectable', category.description ? 'text-foreground/85' : 'text-muted-foreground italic')}>
         {category.description || p.noDescription}
       </p>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
@@ -252,7 +252,7 @@ export default function CategoryPage() {
             <CategoryIcon icon={FolderKanban} color={category.color} size="lg" className="size-16 rounded-3xl [&>svg]:size-8" />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-3xl font-semibold tracking-tight">{category.name}</h1>
+                <h1 className="selectable text-3xl font-semibold tracking-tight">{category.name}</h1>
                 <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-sm text-muted-foreground">{category.key}</span>
                 {category.isGeneral && (
                   <span title={t.categories.card.builtIn} className="text-muted-foreground">

@@ -1,5 +1,6 @@
 // Pure helpers on stored chat messages (from Rust, api/conversations.ts).
 import type { ChatMessage, DraftCard } from '@/api/conversations'
+import type { Messages } from '@/i18n'
 import { codeRanges } from '@/lib/math'
 
 /** The latest card the user can still refine: not saved, discarded or replaced (same rule as Rust's `active_card`). */
@@ -24,6 +25,30 @@ export function isRunning(m: ChatMessage): boolean {
   if (m.role !== 'assistant' || m.error || m.draft || m.answer || m.find || m.proposal) return false
   if (m.steps.some((s) => s.state === 'active')) return true
   return m.steps.length === 0 && !m.text && !m.extra
+}
+
+/** D-109: tokens the provider reported; `cached` is the part of `input` it read from its cache. */
+export interface TokenCount {
+  input: number
+  output: number
+  cached: number
+}
+
+/**
+ * What the given replies used together (one reply, or a conversation's): `null` when none of them has
+ * a count (no model call, a provider that reports no usage, a stopped reply, or one from before 1.2.6).
+ */
+export function tokensOf(messages: ChatMessage[]): TokenCount | null {
+  const counted = messages.filter((m) => m.inputTokens != null || m.outputTokens != null)
+  if (counted.length === 0) return null
+  const sum = (pick: (m: ChatMessage) => number | null) => counted.reduce((n, m) => n + (pick(m) ?? 0), 0)
+  return { input: sum((m) => m.inputTokens), output: sum((m) => m.outputTokens), cached: sum((m) => m.cachedTokens) }
+}
+
+/** "12,340 tokens in (~80% cached), 856 out": the cached part is a rough share, left out below 1%. */
+export function tokenNote(count: TokenCount, t: Messages): string {
+  const cached = count.input > 0 ? Math.min(100, Math.round((count.cached / count.input) * 100)) : 0
+  return t.assistant.message.tokens(count.input.toLocaleString(), count.output.toLocaleString(), cached || null)
 }
 
 /**

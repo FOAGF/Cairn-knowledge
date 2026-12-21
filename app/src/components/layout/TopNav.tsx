@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PendingPageTab } from '@/features/creation/PendingPage'
 import { useOnPendingPage } from '@/features/creation/pending'
+import { useKnowledgeLink } from '@/features/knowledge/remember'
 import { type Messages, useT } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
@@ -32,6 +33,8 @@ export function TopNav() {
   const dark = useIsDark()
   // On the pending page only its own tab is highlighted, not Knowledge as well.
   const onPending = useOnPendingPage()
+  // D-106: back to the last Knowledge screen; inside Knowledge, to the overview.
+  const knowledge = useKnowledgeLink()
   const t = useT()
 
   return (
@@ -48,7 +51,8 @@ export function TopNav() {
           {NAV.map(({ to, name, icon: Icon, end }) => (
             <NavLink
               key={to}
-              to={to}
+              to={name === 'knowledge' ? knowledge.to : to}
+              state={name === 'knowledge' ? knowledge.state : undefined}
               end={end}
               className={({ isActive }) =>
                 cn(

@@ -13,7 +13,7 @@ import { AnswerView } from './AnswerView'
 import { DraftCard } from './DraftCard'
 import { FileChip } from './FileChip'
 import { FindList } from './FindList'
-import { isRunning } from './messages'
+import { isRunning, tokenNote, tokensOf } from './messages'
 import { ProposalCard } from './ProposalCard'
 
 /**
@@ -88,7 +88,7 @@ function JobError({ message }: { message: ChatMessage }) {
     <div className={cn('mt-1 rounded-xl border p-3 text-sm', stopped ? 'bg-muted/30' : 'border-destructive/40 bg-destructive/5')}>
       <p className={cn('flex items-start gap-2', !stopped && 'text-destructive')}>
         {stopped ? <Square className="mt-0.5 size-4 shrink-0" /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" />}
-        <span className="min-w-0 break-words">{error.message}</span>
+        <span className="selectable min-w-0 break-words">{error.message}</span>
       </p>
       {error.kind === 'llm_unavailable' && (
         <p className="mt-1 ml-6 text-xs text-muted-foreground">
@@ -123,6 +123,7 @@ function effortNote(m: ChatMessage, t: Messages): string {
 export function MessageView({ message, web }: { message: ChatMessage; web?: boolean }) {
   const running = isRunning(message)
   const t = useT()
+  const tokens = tokensOf([message])
   // The streamed text belongs to the job; forget it once the job has ended (card, answer or error).
   useEffect(() => {
     if (!running) clearStream(message.id)
@@ -134,7 +135,7 @@ export function MessageView({ message, web }: { message: ChatMessage; web?: bool
           {message.attachment && <FileChip name={message.attachment.name} size={message.attachment.size} kind={message.attachment.kind} />}
           {message.text && (
             <div className="rounded-2xl rounded-br-md bg-tint-blue px-4 py-2.5 text-tint-blue-fg">
-              <p className="whitespace-pre-wrap break-words text-sm">
+              <p className="selectable whitespace-pre-wrap break-words text-sm">
                 <MentionText text={message.text} />
               </p>
               {web && (
@@ -163,6 +164,12 @@ export function MessageView({ message, web }: { message: ChatMessage; web?: bool
             {message.modelLabel}
             {effortNote(message, t)}
             {message.reasoningTokens ? t.assistant.message.thoughtFor(message.reasoningTokens.toLocaleString()) : ''}
+            {tokens && (
+              <span data-tokens title={t.assistant.message.tokensHint}>
+                {' · '}
+                {tokenNote(tokens, t)}
+              </span>
+            )}
           </p>
         )}
       </div>

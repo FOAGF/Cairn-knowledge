@@ -28,6 +28,7 @@ import { useAppStore } from '@/store'
 import { askBeforeEditing, holdPageEdit, pendingPath } from '../creation/pending'
 import { TermSuggestions } from '../glossary/TermSuggestions'
 import { NewTaskDialog } from '../tasks/NewTaskDialog'
+import { SimilarTasks } from '../tasks/SimilarTasks'
 import { DatePicker, LabelInput } from '../tasks/taskUi'
 import { PageDiff } from '@/components/shared/PageDiff'
 
@@ -337,7 +338,7 @@ function Result({ row }: { row: ProposalRow }) {
   const t = useT()
   if (row.state === 'failed') {
     return (
-      <p className="mt-2 flex items-start gap-1.5 text-sm text-destructive">
+      <p className="selectable mt-2 flex items-start gap-1.5 text-sm text-destructive">
         <TriangleAlert className="mt-0.5 size-4 shrink-0" />
         <span>{row.result ?? t.assistant.proposal.failed}</span>
       </p>
@@ -438,6 +439,10 @@ function RowView({
           )}
         </div>
         {c.op === 'create_task' && <CreateFields c={c} editable={pending} onCategory={(categoryId) => patchChange(index, { ...c, categoryId })} />}
+        {/* FR-TASK-DU-1: while the task can still be confirmed; the row stays ticked. */}
+        {c.op === 'create_task' && pending && (
+          <SimilarTasks className="mt-2" categoryId={c.categoryId} title={c.title} description={c.description} exclude={c.links.map((l) => l.targetId)} />
+        )}
         {c.op === 'update_task' && (inCard && pending ? <UpdateEditor c={c} onDone={done} onCancel={() => setEditing(false)} /> : <UpdateFields c={c} />)}
         {c.op === 'comment' &&
           (inCard && pending ? (

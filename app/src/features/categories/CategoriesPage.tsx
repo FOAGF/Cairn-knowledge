@@ -246,7 +246,7 @@ export default function CategoriesPage() {
           </>
         }
       />
-      {error && <p className="mb-4 text-sm text-destructive">{l.loadFailed(errorMessage(error))}</p>}
+      {error && <p className="selectable mb-4 text-sm text-destructive">{l.loadFailed(errorMessage(error))}</p>}
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {visible.map((p) => (
           <CategoryCard

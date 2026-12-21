@@ -323,6 +323,10 @@ class H(BaseHTTPRequestHandler):
         thought = {"low": 120, "medium": 480, "high": 1500}.get(str(body.get("reasoning_effort") or ""), 0)
         usage = {"prompt_tokens": 100, "completion_tokens": 50 + thought, "total_tokens": 150 + thought,
                  **({"completion_tokens_details": {"reasoning_tokens": thought}} if thought else {})}
+        # D-109: a web search reads far more than was sent, most of it from the provider's cache, so the
+        # reply's "8,400 tokens in (~75% cached)" can be checked.
+        if kind == "ask-web":
+            usage.update(prompt_tokens=8400, total_tokens=8450 + thought, prompt_tokens_details={"cached_tokens": 6300})
         if body.get("stream"):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")

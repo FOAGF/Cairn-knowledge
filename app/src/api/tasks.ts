@@ -3,14 +3,17 @@
 // invalidate anything themselves. Errors from mutations are shown as toasts (client.ts).
 //
 // Query keys: ['tasks', 'list', filter] · ['tasks', 'get', idOrKey] · ['tasks', 'byKeys', keys]
-// · ['tasks', 'labels'] · ['tasks', 'comments' | 'links' | 'versions' | 'summary', taskId] · ['activity', limit]
-import { useMutation, useQuery } from '@tanstack/react-query'
+// · ['tasks', 'labels'] · ['tasks', 'linkRoles'] · ['tasks', 'duplicates', input, score] · ['tasks', 'comments' | 'links' | 'versions' | 'summary', taskId] · ['activity', limit]
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import {
   type ActivityEvent,
   commands,
+  type LinkRoles,
   type NewTask,
+  type NewTaskLink,
   type Task,
   type TaskComment,
+  type TaskDuplicateInput,
   type TaskFilter,
   type TaskLink,
   type TaskLinkType,
@@ -19,12 +22,16 @@ import {
   type TaskVersion,
 } from './bindings'
 import { queryClient } from './client'
+import { useSettings } from './settings'
 
 export type {
   ActivityEvent,
   CompletionSummary,
   DueFilter,
+  LinkRoles,
+  NewLinkKind,
   NewTask,
+  NewTaskLink,
   Priority,
   Task,
   TaskComment,
@@ -79,8 +86,13 @@ export function useTasksByKeys(keys: string[]) {
   })
 }
 
+/** The labels query itself, for callers that must tell "still loading" from "no labels". */
+export function useTaskLabelsQuery() {
+  return useQuery({ queryKey: ['tasks', 'labels'], queryFn: () => commands.listTaskLabels() })
+}
+
 export function useTaskLabels(): string[] {
-  return useQuery({ queryKey: ['tasks', 'labels'], queryFn: () => commands.listTaskLabels() }).data ?? EMPTY_LABELS
+  return useTaskLabelsQuery().data ?? EMPTY_LABELS
 }
 
 export function useTaskComments(taskId: string | undefined): TaskComment[] {
@@ -138,6 +150,33 @@ export function fetchAllTasks(): Promise<Task[]> {
 
 export function useCreateTask() {
   return useMutation({ mutationFn: (input: NewTask) => commands.createTask(input) })
+}
+
+/** UI-TASK-1, D-105: a new task with its links, all or nothing; a refused link shows as a toast. */
+export function useCreateTaskWithLinks() {
+  return useMutation({ mutationFn: ({ input, links }: { input: NewTask; links: NewTaskLink[] }) => commands.createTaskWithLinks(input, links) })
+}
+
+const NO_ROLES: LinkRoles = { withParent: [], withSubtasks: [] }
+
+/** FR-TASK-LN-4: which tasks have a parent and which have sub-tasks (for the link picker). */
+export function useLinkRoles(): LinkRoles {
+  return useQuery({ queryKey: ['tasks', 'linkRoles'], queryFn: () => commands.taskLinkRoles() }).data ?? NO_ROLES
+}
+
+/**
+ * FR-TASK-DU-1: existing tasks similar to one that isn't created yet. Nothing is asked without a
+ * title; the last answer stays while the next one is on its way.
+ */
+export function useTaskDuplicates(input: TaskDuplicateInput) {
+  // In the key, so the "likely" marks follow a change of the score in Settings.
+  const likelyAt = useSettings().taskDuplicateScore
+  return useQuery({
+    queryKey: ['tasks', 'duplicates', input, likelyAt],
+    queryFn: () => commands.findTaskDuplicates(input),
+    enabled: !!input.title && !!input.categoryId,
+    placeholderData: keepPreviousData,
+  })
 }
 
 /** Only the given fields change. `dueDate: ''` clears the due date. */

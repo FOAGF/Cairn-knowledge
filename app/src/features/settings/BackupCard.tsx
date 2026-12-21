@@ -113,7 +113,7 @@ function LastBackup({ status }: { status: ReturnType<typeof useBackupStatus>['da
   return (
     <>
       {error && (
-        <span className="block text-destructive">
+        <span className="selectable block text-destructive">
           {m.lastFailed(errorAt ? dateTime(errorAt) : null, error)}
         </span>
       )}

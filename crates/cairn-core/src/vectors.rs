@@ -475,6 +475,25 @@ pub fn draft_pieces(
         .collect())
 }
 
+/// The `(title, text)` to embed for a task that isn't created yet (FR-TASK-DU-1), with the
+/// glossary lines of the terms each piece uses, as the indexer adds them to a saved task
+/// (FR-RAG-IX-3).
+pub fn draft_task_pieces(
+    conn: &Connection,
+    category_id: &str,
+    title: &str,
+    description: &str,
+) -> Result<Vec<(String, String)>> {
+    let mut glossary = Glossary::load(conn)?;
+    Ok(chunking::split_new_task(title, description)
+        .iter()
+        .map(|p| {
+            let lines = piece_terms(&mut glossary, SearchKind::Task, category_id, &p.text);
+            (title.to_string(), embed_text(&p.heading, &p.text, &as_strs(&lines)))
+        })
+        .collect())
+}
+
 /// Saves vectors for finished jobs. A job whose piece changed or vanished since [`next_jobs`]
 /// (different hash) is skipped, and so is a vector whose length differs from the recorded dims.
 /// Returns how many were saved.
@@ -842,6 +861,29 @@ mod tests {
             draft_pieces(db.conn(), "c1", "Empty", "").unwrap(),
             [("Empty".to_string(), String::new())]
         );
+    }
+
+    /// FR-TASK-DU-1: a new task's pieces carry the glossary lines of the terms they use, as a
+    /// saved task's do (FR-RAG-IX-3), under the task's title.
+    #[test]
+    fn a_new_task_is_embedded_with_its_glossary_lines() {
+        let (_d, mut db) = db();
+        add_category(db.conn(), "c1", "ONE");
+        crate::glossary::create(
+            &mut db,
+            crate::glossary::NewGlossaryEntry {
+                category_id: None,
+                term: "MMU".into(),
+                other_names: None,
+                description: Some("mobile manufacturing unit".into()),
+            },
+        )
+        .unwrap();
+        let pieces = draft_task_pieces(db.conn(), "c1", "Replace the MMU hose", "It leaks.").unwrap();
+        assert_eq!(pieces.len(), 1);
+        assert_eq!(pieces[0].0, "Replace the MMU hose");
+        assert!(pieces[0].1.starts_with("Replace the MMU hose (todo)\n\nIt leaks."));
+        assert!(pieces[0].1.contains("mobile manufacturing unit"));
     }
 
     /// Embeds every waiting piece with `f(job)`.

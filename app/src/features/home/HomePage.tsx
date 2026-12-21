@@ -67,7 +67,7 @@ function CountsLine({ counts }: { counts: HomeCounts }) {
   const c = t.home.counts
   // `label` puts the bold number into its words.
   const items: { n: number; label: (num: ReactNode, n: number) => ReactNode; to: string; warn?: boolean }[] = [
-    { n: counts.active, label: c.active, to: '/tasks?status=active' },
+    { n: counts.active, label: c.active, to: '/tasks?status=in_progress&status=blocked' },
     { n: counts.blocked, label: c.blocked, to: '/tasks?status=blocked' },
     { n: counts.dueThisWeek, label: c.dueThisWeek, to: '/tasks?due=week' },
     { n: counts.overdue, label: c.overdue, to: '/tasks?due=overdue', warn: true },
@@ -238,7 +238,7 @@ function DayCard({ day, onBack }: { day: string; onBack: () => void }) {
       }
     >
       {tasks.error ? (
-        <p className="py-6 text-center text-sm text-destructive">{errorMessage(tasks.error)}</p>
+        <p className="selectable py-6 text-center text-sm text-destructive">{errorMessage(tasks.error)}</p>
       ) : !tasks.isPending && list.length === 0 ? (
         <p className="py-8 text-center text-sm text-muted-foreground">{t.home.day.empty}</p>
       ) : (
@@ -336,7 +336,7 @@ export default function HomePage() {
 
       <AskBar size="large" />
       {data && <NeedsAttention pagesNotChecked={data.counts.pagesNotChecked} />}
-      {overview.error && <p className="text-sm text-destructive">{errorMessage(overview.error)}</p>}
+      {overview.error && <p className="selectable text-sm text-destructive">{errorMessage(overview.error)}</p>}
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         {day ? (

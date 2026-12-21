@@ -15,6 +15,7 @@ use crate::glossary;
 use crate::hybrid;
 use crate::knowledge::Group;
 use crate::search::SearchKind;
+use crate::tasks::Task;
 use crate::vectors::MeaningHit;
 
 /// A group suggestion (FR-KN-GR-2): an existing group of the category, or a new name.
@@ -290,6 +291,57 @@ pub fn rank_duplicates(hits: Vec<MeaningHit>, category_id: &str, threshold: f32,
     });
     ranked.truncate(limit);
     ranked
+}
+
+/// One task found by the duplicate check of a new task (FR-TASK-DU-1).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskDuplicateHit {
+    pub task: Task,
+    /// Similarity 0..1 (the task's best piece); 0 from the keyword fallback.
+    pub score: f32,
+    /// At or above Settings › Knowledge "likely the same task".
+    pub likely: bool,
+}
+
+/// How many similar tasks are shown (FR-TASK-DU-1).
+pub const TASK_DUPLICATE_LIMIT: usize = 3;
+
+/// A task is shown as similar from this similarity on (FR-TASK-DU-1): on the sample tasks of
+/// `poc/h-create/task_similarity_check.py`, unrelated tasks scored at most 0.57 and related ones
+/// at least 0.72.
+pub const TASK_SIMILAR_FROM: f32 = 0.65;
+
+/// The tasks to show for a new task (FR-TASK-DU-1), as `(task id, score, likely)`: one per task
+/// (its best piece), without those in `exclude`, best first, at most `limit`. `likely_at` is
+/// Settings › Knowledge "likely the same task" when the hits were found by meaning: tasks below
+/// [`TASK_SIMILAR_FROM`] are left out then. `None` for keyword hits, whose scores aren't
+/// similarities: they keep their order, score 0, and are never "likely".
+pub fn rank_task_duplicates(
+    hits: Vec<MeaningHit>,
+    exclude: &[String],
+    likely_at: Option<f32>,
+    limit: usize,
+) -> Vec<(String, f32, bool)> {
+    let mut best: Vec<MeaningHit> = Vec::new();
+    for hit in hits {
+        if hit.kind != SearchKind::Task || exclude.contains(&hit.id) {
+            continue;
+        }
+        match best.iter_mut().find(|b| b.id == hit.id) {
+            Some(b) if hit.score > b.score => *b = hit,
+            Some(_) => {}
+            None => best.push(hit),
+        }
+    }
+    if let Some(likely_at) = likely_at {
+        best.retain(|h| h.score >= TASK_SIMILAR_FROM || h.score >= likely_at);
+        best.sort_by(|a, b| b.score.total_cmp(&a.score).then_with(|| a.id.cmp(&b.id)));
+        best.truncate(limit);
+        return best.into_iter().map(|h| (h.id, h.score, h.score >= likely_at)).collect();
+    }
+    best.truncate(limit);
+    best.into_iter().map(|h| (h.id, 0.0, false)).collect()
 }
 
 #[cfg(test)]
@@ -599,5 +651,42 @@ mod tests {
         assert!(r[0].likely && !r[1].likely);
         assert!(rank_duplicates(hits, "p", 0.8, 0).is_empty());
         assert!(rank_duplicates(Vec::new(), "p", 0.8, 3).is_empty());
+    }
+
+    fn task_hit(id: &str, score: f32) -> MeaningHit {
+        MeaningHit {
+            kind: SearchKind::Task,
+            ..hit(id, "p", score)
+        }
+    }
+
+    #[test]
+    fn rank_tasks_best_piece_floor_and_likely() {
+        let hits = vec![
+            task_hit("a", 0.70),
+            task_hit("a", 0.90),
+            task_hit("b", 0.82),
+            task_hit("c", 0.66),
+            task_hit("d", 0.64),
+            task_hit("e", 0.95),
+            hit("page", "p", 0.99),
+        ];
+        let r = rank_task_duplicates(hits.clone(), &["e".into()], Some(0.82), 3);
+        // One row per task (its best piece), pages and excluded tasks left out, the threshold
+        // inclusive, and nothing below the "similar from" score.
+        assert_eq!(r, [("a".to_string(), 0.90, true), ("b".to_string(), 0.82, true), ("c".to_string(), 0.66, false)]);
+        let r = rank_task_duplicates(hits.clone(), &[], Some(0.82), 2);
+        assert_eq!(r.iter().map(|h| h.0.as_str()).collect::<Vec<_>>(), ["e", "a"]);
+        // A "likely" score set below the floor still shows what it marks.
+        let r = rank_task_duplicates(vec![task_hit("low", 0.60)], &[], Some(0.55), 3);
+        assert_eq!(r, [("low".to_string(), 0.60, true)]);
+        assert!(rank_task_duplicates(Vec::new(), &[], Some(0.82), 3).is_empty());
+    }
+
+    #[test]
+    fn rank_tasks_keyword_hits_keep_their_order() {
+        let hits = vec![task_hit("x", 0.0), task_hit("y", 0.0), task_hit("x", 0.0), task_hit("z", 0.0)];
+        let r = rank_task_duplicates(hits, &["y".into()], None, 3);
+        assert_eq!(r, [("x".to_string(), 0.0, false), ("z".to_string(), 0.0, false)]);
     }
 }

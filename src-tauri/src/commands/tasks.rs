@@ -4,8 +4,8 @@
 
 use cairn_core::bulk::BulkResult;
 use cairn_core::tasks::{
-    self, ActivityEvent, CompletionSummary, NewTask, Task, TaskBulkChange, TaskComment, TaskFilter,
-    TaskLink, TaskLinkType, TaskPatch, TaskSeed, TaskVersion,
+    self, ActivityEvent, CompletionSummary, LinkRoles, NewTask, NewTaskLink, Task, TaskBulkChange,
+    TaskComment, TaskFilter, TaskLink, TaskLinkType, TaskPatch, TaskSeed, TaskVersion,
 };
 use tauri::{AppHandle, State};
 
@@ -242,6 +242,29 @@ pub async fn delete_task_comment(
         .await?;
     emit_changed(&app, CHANGED);
     Ok(())
+}
+
+/// UI-TASK-1, D-105: a new task with the links chosen in the dialog, all or nothing.
+#[tauri::command]
+#[specta::specta]
+pub async fn create_task_with_links(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: NewTask,
+    links: Vec<NewTaskLink>,
+) -> ApiResult<Task> {
+    let task = state
+        .with_db(move |db| tasks::create_with_links(db, input, links))
+        .await?;
+    emit_changed(&app, CHANGED);
+    Ok(task)
+}
+
+/// FR-TASK-LN-4: the tasks that have a parent and those that have sub-tasks, for the link picker.
+#[tauri::command]
+#[specta::specta]
+pub async fn task_link_roles(state: State<'_, AppState>) -> ApiResult<LinkRoles> {
+    state.with_db(move |db| tasks::link_roles(db.conn())).await
 }
 
 #[tauri::command]

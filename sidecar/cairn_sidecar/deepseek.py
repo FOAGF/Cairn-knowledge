@@ -176,8 +176,9 @@ def _add_usage(total, u):
     out = dict(total or {"input_tokens": 0, "output_tokens": 0})
     out["input_tokens"] += u.get("input_tokens", 0)
     out["output_tokens"] += u.get("output_tokens", 0)
-    if u.get("reasoning_tokens"):
-        out["reasoning_tokens"] = out.get("reasoning_tokens", 0) + u["reasoning_tokens"]
+    for part in ("reasoning_tokens", "cached_tokens"):
+        if u.get(part):
+            out[part] = out.get(part, 0) + u[part]
     return out
 
 

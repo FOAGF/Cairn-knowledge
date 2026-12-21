@@ -208,7 +208,7 @@ export function ImportFolderDialog({ open: isOpen, onClose, defaultCategoryId }:
           </div>
           {groupChoice === NEW_GROUP && <Input autoFocus value={newGroup} onChange={(e) => setNewGroup(e.target.value)} placeholder={im.newGroupPlaceholder} />}
 
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && <p className="selectable text-sm text-destructive">{error}</p>}
           {plan && (
             <div className="space-y-3">
               <p className="text-sm">
@@ -466,7 +466,7 @@ export function ExportFolderDialog({ open: isOpen, onClose: close }: { open: boo
               <Label>{ex.folder}</Label>
               <FolderField folder={folder} onPick={() => void pickFolder(ex.title).then((f) => f && setFolder(f))} />
             </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && <p className="selectable text-sm text-destructive">{error}</p>}
             {!pageIds.length && <p className="text-sm text-muted-foreground">{ex.choosePages}</p>}
             {pageIds.length > 0 && !folder && <p className="text-sm text-muted-foreground">{ex.chooseFolder}</p>}
             {plan && (

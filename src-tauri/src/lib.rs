@@ -75,6 +75,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::tasks::add_task_comment,
             commands::tasks::update_task_comment,
             commands::tasks::delete_task_comment,
+            commands::tasks::create_task_with_links,
+            commands::tasks::task_link_roles,
             commands::tasks::add_task_link,
             commands::tasks::remove_task_link,
             commands::tasks::dev_seed_tasks,
@@ -153,6 +155,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::conversations::update_conversation,
             commands::conversations::archive_conversation,
             commands::conversations::restore_conversation,
+            commands::conversations::fork_conversation,
             commands::conversations::delete_conversation,
             commands::conversations::list_messages,
             commands::conversations::add_message,
@@ -168,6 +171,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::files::draft_as_is,
             commands::checks::check_page,
             commands::checks::find_duplicates,
+            commands::checks::find_task_duplicates,
             commands::checks::keep_one_topic,
             commands::checks::ignore_glossary_term,
             commands::creation::draft_from_task,
@@ -357,6 +361,8 @@ pub fn run() {
             app.manage(knowledge_folder::KnowledgeFolder::start(app.handle().clone()));
             // NFR-REL-2: the daily backup.
             backups::start(app.handle().clone());
+            #[cfg(target_os = "linux")]
+            no_pinch_zoom(app);
             exit_after_env(app.handle().clone());
             dev_script_env(app.handle().clone());
             Ok(())
@@ -388,6 +394,35 @@ fn navigation_guard() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             ours
         })
         .build()
+}
+
+/// UI-NAV-5 (D-107): the page keeps its size. WebKitGTK zooms the page on a two-finger pinch of
+/// the touchpad, and has no setting for it (on Windows, Tauri leaves WebView2's zoom off). It keeps
+/// its pinch gesture on the web view under the name below; with no propagation phase, the gesture
+/// gets no events any more.
+#[cfg(target_os = "linux")]
+fn no_pinch_zoom(app: &tauri::App) {
+    use gtk::glib::translate::from_glib_none;
+    use gtk::prelude::*;
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let asked = window.with_webview(|webview| {
+        let view = webview.inner();
+        // SAFETY: data that WebKitGTK stores under a `wk-view-…-gesture` name is a GObject it keeps
+        // a reference to while the view lives; the type is checked before it is used.
+        let data: Option<gtk::glib::Object> = unsafe {
+            let ptr = gtk::glib::gobject_ffi::g_object_get_data(view.as_ptr().cast(), c"wk-view-zoom-gesture".as_ptr());
+            (!ptr.is_null()).then(|| from_glib_none(ptr.cast::<gtk::glib::gobject_ffi::GObject>()))
+        };
+        match data.and_then(|d| d.downcast::<gtk::EventController>().ok()) {
+            Some(gesture) => gesture.set_propagation_phase(gtk::PropagationPhase::None),
+            None => tracing::warn!("the web view has no pinch gesture to switch off; a pinch may still zoom the page"),
+        }
+    });
+    if let Err(e) = asked {
+        tracing::warn!(error = %e, "could not switch off the pinch zoom");
+    }
 }
 
 /// Scripted runs (docs/development.md, "Automation"): always allowed in debug builds; a release build

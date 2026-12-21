@@ -277,6 +277,10 @@ async fn the_reply_records_the_effort_sent_and_the_reasoning_reported() {
     let m = env.ask(env.input("replace hose")).await;
     assert_eq!((m.effort.as_deref(), m.sent_effort.as_deref()), (Some("high"), Some("")));
     assert_eq!(m.reasoning_tokens, None);
+    // D-109: the tokens of the reply's calls, added up (the fake worker reports 1 in and 1 out per
+    // call: the plan step and the answer); nothing was read from a cache.
+    assert!(m.input_tokens.unwrap_or(0) >= 2 && m.output_tokens.unwrap_or(0) >= 2, "{m:?}");
+    assert_eq!(m.cached_tokens, None);
     // On, with a default level: the picked level is sent, and the reasoning is added up.
     let id = env.chat_model.clone();
     env.state
@@ -481,6 +485,8 @@ async fn a_web_message_sends_only_what_was_typed_and_labels_a_real_search() {
     assert_eq!(a.sources[0].snippet, "the quoted text");
     assert_eq!(m.text, "Web answer.");
     assert_eq!(labels(&m), ["Searching the web with Chat Model"]);
+    // D-109: what the search read, and the part of it that came from the provider's cache.
+    assert_eq!((m.input_tokens, m.output_tokens, m.cached_tokens), (Some(40), Some(1), Some(30)));
     assert!(a.web_unticked.is_none());
     assert!(env.model_has_web_search(&env.chat_model).await);
     // Only ask-web ran, with the setting's searches, and nothing from the notes in it.

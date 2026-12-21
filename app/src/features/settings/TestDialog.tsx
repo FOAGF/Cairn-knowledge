@@ -26,7 +26,7 @@ function CheckRow({ check }: { check: TestCheck }) {
       <Icon className={`mt-0.5 size-4 shrink-0 ${color}`} aria-label={check.ok === true ? t.settings.testDialog.passed : check.ok === false ? t.common.failed : t.common.skipped} />
       <div className="min-w-0">
         <p className="text-sm font-medium">{checkLabel(check.name)}</p>
-        <p className="text-xs break-words text-muted-foreground">{check.detail}</p>
+        <p className="selectable text-xs break-words text-muted-foreground">{check.detail}</p>
       </div>
     </li>
   )
@@ -71,7 +71,7 @@ export function TestDialog({ model, onClose }: { model: ModelConfig | null; onCl
         </DialogHeader>
         {state === 'running' && <p className="py-4 text-sm text-muted-foreground">{td.testing}</p>}
         {typeof state === 'object' && 'error' in state && (
-          <p className="flex items-start gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <p className="selectable flex items-start gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
             <TriangleAlert className="mt-0.5 size-4 shrink-0" /> {state.error}
           </p>
         )}

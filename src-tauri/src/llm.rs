@@ -179,6 +179,9 @@ pub struct Usage {
     /// D-65: tokens spent on reasoning, when the provider reports them (part of `output_tokens`).
     #[serde(default)]
     pub reasoning_tokens: Option<u64>,
+    /// D-109: the part of `input_tokens` the provider read from its cache, when it reports one.
+    #[serde(default)]
+    pub cached_tokens: Option<u64>,
 }
 
 /// A page the provider's web search cited (PROTOCOL.md `llm.complete` result `web`).
@@ -291,20 +294,22 @@ pub async fn complete_with(
 fn log_call(target: &CallTarget, messages: &[LlmMessage], took: std::time::Duration, reply: &ApiResult<Reply>) {
     let template = messages.iter().find_map(|m| m.template.0).unwrap_or("-");
     let count = |n: Option<u64>| n.map_or("?".to_string(), |n| n.to_string());
-    let (tokens_in, tokens_out, tokens_reasoning, outcome) = match reply {
+    let (tokens_in, tokens_cached, tokens_out, tokens_reasoning, outcome) = match reply {
         Ok(r) => (
             count(r.usage.as_ref().map(|u| u.input_tokens)),
+            count(r.usage.as_ref().and_then(|u| u.cached_tokens)),
             count(r.usage.as_ref().map(|u| u.output_tokens)),
             count(r.usage.as_ref().and_then(|u| u.reasoning_tokens)),
             if r.cut_off() { "cut_off".to_string() } else { "ok".to_string() },
         ),
-        Err(e) => ("?".into(), "?".into(), "?".into(), e.kind.clone()),
+        Err(e) => ("?".into(), "?".into(), "?".into(), "?".into(), e.kind.clone()),
     };
     tracing::info!(
         target: "llm",
         model = %target.model,
         %template,
         %tokens_in,
+        %tokens_cached,
         %tokens_out,
         %tokens_reasoning,
         ms = took.as_millis() as u64,

@@ -147,7 +147,7 @@ function AuthSection({ provider }: { provider: Provider }) {
     const result = typeof signin === 'object' && signin !== null ? signin : null
     return (
       <div className="flex flex-wrap items-center gap-3">
-        <p className="flex items-start gap-2 text-sm">
+        <p className="selectable flex items-start gap-2 text-sm">
           {result && 'error' in result ? (
             <><TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" /> <span className="text-destructive">{result.error}</span></>
           ) : result ? (
@@ -324,7 +324,7 @@ export function ProvidersTab() {
         <p className="text-sm text-muted-foreground">{m.intro}</p>
         <Button onClick={() => setAdding(true)}><Plus /> {m.add}</Button>
       </div>
-      {error && <p className="text-sm text-destructive">{errorMessage(error)}</p>}
+      {error && <p className="selectable text-sm text-destructive">{errorMessage(error)}</p>}
       {!isPending && providers?.length === 0 && (
         <EmptyState icon={Plug} title={m.emptyTitle}>
           <p>{m.emptyBody}</p>

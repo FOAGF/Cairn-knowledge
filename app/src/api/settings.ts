@@ -23,6 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
   wordWarningThreshold: 1000,
   largeFileWarningMB: 10,
   duplicateScore: 0.78,
+  taskDuplicateScore: 0.8,
   checksAtOnce: 5,
   embeddingIdleTimeoutMin: 5,
   assistantMinRelevance: 0.4,
@@ -40,6 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
   knowledgeMode: null,
   externalRoot: null,
   switchBackupWarnGb: 2,
+  taskFilter: '',
 }
 
 /** The settings query itself, for callers that must tell "still loading" from real values. */

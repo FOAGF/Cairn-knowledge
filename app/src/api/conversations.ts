@@ -62,6 +62,8 @@ export const updateConversation = (id: string, patch: ConversationPatch) => comm
 /** FR-LLM-AS-13: archived conversations are read-only and deleted for good after three days. */
 export const archiveConversation = (id: string) => commands.archiveConversation(id)
 export const restoreConversation = (id: string) => commands.restoreConversation(id)
+/** FR-LLM-AS-16: a copy named `title` to continue separately; open cards are closed in the copy. */
+export const forkConversation = (id: string, title: string) => commands.forkConversation(id, title)
 export const updateMessage = (id: string, patch: MessagePatch) => commands.updateMessage(id, patch)
 
 /** The messages as they are now in the database. For code outside React. */

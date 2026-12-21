@@ -79,7 +79,7 @@ export function KnowledgeStorageEntry() {
         hint={
           external ? (
             <>
-              <span className="block font-mono break-all text-foreground" data-testid="knowledge-root">
+              <span className="selectable block font-mono break-all text-foreground" data-testid="knowledge-root">
                 {storage?.root}
               </span>
               {k.hintExternal}
@@ -133,7 +133,7 @@ export function KnowledgeStorageEntry() {
       )}
 
       {external && mine && (
-        <p className="mt-3 text-sm text-muted-foreground" role="status" data-testid="rescan-status">
+        <p className="selectable mt-3 text-sm text-muted-foreground" role="status" data-testid="rescan-status">
           {!mine.finished
             ? `${progressText(mine)}…`
             : mine.error
@@ -148,7 +148,7 @@ export function KnowledgeStorageEntry() {
         <div className="mt-4 border-t pt-4" data-testid="knowledge-skipped">
           <p className="mb-1 text-sm font-medium">{k.skippedTitle(skipped.length)}</p>
           <p className="mb-2 text-xs text-muted-foreground">{k.skippedHint}</p>
-          <ul className="max-h-40 divide-y overflow-y-auto rounded-lg border text-xs">
+          <ul className="selectable max-h-40 divide-y overflow-y-auto rounded-lg border text-xs">
             {skipped.map((s) => (
               <li key={s.path} className="flex flex-wrap gap-x-3 px-3 py-1.5">
                 <span className="min-w-0 flex-1 font-mono break-all">{s.path}</span>

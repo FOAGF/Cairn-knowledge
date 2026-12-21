@@ -8,15 +8,41 @@ import { Switch } from '@/components/ui/switch'
 import { useT } from '@/i18n'
 import { NumberSetting, SettingRow } from './parts'
 
+/** A similarity score. Typed as text, so "0." and "" can be typed; only a value between 0 and 1 is saved. */
+function ScoreSetting({ label, hint, invalid, value, onSave }: { label: string; hint: string; invalid: string; value: number | null; onSave: (v: number) => void }) {
+  const [text, setText] = useState<string | null>(null)
+  const ok = text === null || (Number(text) > 0 && Number(text) < 1)
+  return (
+    <>
+      <SettingRow label={label} hint={hint}>
+        <Input
+          type="number"
+          min={0.01}
+          max={0.99}
+          step={0.01}
+          className="w-28"
+          aria-label={label}
+          aria-invalid={!ok}
+          value={text ?? String(value)}
+          onChange={(e) => {
+            setText(e.target.value)
+            const v = Number(e.target.value)
+            if (e.target.value.trim() && v > 0 && v < 1) onSave(v)
+          }}
+          onBlur={() => setText(null)}
+        />
+      </SettingRow>
+      {!ok && <p className="mt-2 text-xs text-destructive">{invalid}</p>}
+    </>
+  )
+}
+
 export function KnowledgeTab() {
   const settings = useSettings()
   const update = useUpdateSettings()
   const t = useT()
   const k = t.settings.knowledge
   const [word, setWord] = useState('')
-  // Typed as text, so "0." and "" can be typed; only a value between 0 and 1 is saved.
-  const [score, setScore] = useState<string | null>(null)
-  const scoreOk = score === null || (Number(score) > 0 && Number(score) < 1)
 
   const addWord = () => {
     const w = word.trim()
@@ -40,24 +66,8 @@ export function KnowledgeTab() {
       </SectionCard>
 
       <SectionCard title={k.duplicatesTitle} description={k.duplicatesDescription}>
-        <SettingRow label={k.sameTopic} hint={k.sameTopicHint}>
-          <Input
-            type="number"
-            min={0.01}
-            max={0.99}
-            step={0.01}
-            className="w-28"
-            aria-invalid={!scoreOk}
-            value={score ?? String(settings.duplicateScore)}
-            onChange={(e) => {
-              setScore(e.target.value)
-              const v = Number(e.target.value)
-              if (e.target.value.trim() && v > 0 && v < 1) update({ duplicateScore: v })
-            }}
-            onBlur={() => setScore(null)}
-          />
-        </SettingRow>
-        {!scoreOk && <p className="mt-2 text-xs text-destructive">{k.scoreInvalid}</p>}
+        <ScoreSetting label={k.sameTopic} hint={k.sameTopicHint} invalid={k.scoreInvalid} value={settings.duplicateScore} onSave={(v) => update({ duplicateScore: v })} />
+        <ScoreSetting label={k.sameTask} hint={k.sameTaskHint} invalid={k.scoreInvalid} value={settings.taskDuplicateScore} onSave={(v) => update({ taskDuplicateScore: v })} />
         <SettingRow label={k.atOnce} hint={k.atOnceHint}>
           <NumberSetting label={k.atOnce} value={settings.checksAtOnce} min={1} max={20} onSave={(n) => update({ checksAtOnce: n })} />
         </SettingRow>

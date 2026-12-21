@@ -45,6 +45,9 @@ export const shared: Messages['shared'] = {
     loadingImage: '正在加载图片',
     image: (name) => `[图片：${name}]`,
     inFolder: (path) => `在知识文件夹中：${path}`,
+    copy: '复制',
+    copied: '已复制',
+    copyFailed: '无法复制文本',
   },
   meaning: {
     partial: (ready, items) => `语义搜索已覆盖 ${ready}/${items} 项（正在建立索引…）`,

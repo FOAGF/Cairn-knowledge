@@ -1,19 +1,19 @@
 // Task links (FR-TASK-LN-1..2), linked knowledge pages (FR-TASK-LN-3 / DM-5) and "Mentioned in" (DM-MN-4).
-import { FileText, Link2, MessageSquare, Plus, X } from 'lucide-react'
+import { FileText, Link2, ListPlus, MessageSquare, Plus, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { SectionCard } from '@/components/shared/PageHeader'
-import { CategoryDot } from '@/components/shared/tint'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useT } from '@/i18n'
 import { STATUS_TINT, TINT_TEXT, isClosed } from '@/lib/labels'
-import { ALL_TASKS, type Task, type TaskLink, useAddTaskLink, useRemoveTaskLink, useTaskLinks, useTaskList, useTasks } from '@/api/tasks'
+import { ALL_TASKS, type NewLinkKind, type Task, type TaskLink, useAddTaskLink, useLinkRoles, useRemoveTaskLink, useTaskLinks, useTaskList } from '@/api/tasks'
 import { type PageFilter, useBacklinks, useLinkTaskPage, usePageList, useTaskPageLinks, useUnlinkTaskPage } from '@/api/knowledge'
 import { cn } from '@/lib/utils'
-import { useCategoryList } from '@/api/categories'
+import { NewTaskDialog } from './NewTaskDialog'
+import { selfFromRoles } from './linkRules'
+import { TaskLinkPicker } from './TaskLinkPicker'
 
 /** A linked page may have been archived since; it should still show. */
 const WITH_ARCHIVED: PageFilter = { includeArchived: true }
@@ -41,90 +41,6 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
       <p className="mb-1 text-xs font-medium text-muted-foreground">{title}</p>
       <ul>{children}</ul>
     </div>
-  )
-}
-
-type LinkKind = 'relates' | 'parent-of' | 'subtask-of'
-
-function AddLinkDialog({ task, open, onOpenChange }: { task: Task; open: boolean; onOpenChange: (o: boolean) => void }) {
-  const links = useTaskLinks(task.id)
-  const categories = useCategoryList()
-  const addTaskLink = useAddTaskLink()
-  const [kind, setKind] = useState<LinkKind>('relates')
-  const [q, setQ] = useState('')
-  const [picked, setPicked] = useState<string | null>(null)
-  const m = useT()
-
-  // Rust searches key, title and description; closed tasks can be linked too.
-  const text = q.trim()
-  const filter = useMemo(() => ({ text, limit: 60, includeClosed: true }), [text])
-  const found = useTasks(filter).data
-
-  const results = useMemo(() => {
-    const linked = new Set(links.flatMap((l) => [l.fromTaskId, l.toTaskId]))
-    return (found ?? []).filter((t) => t.id !== task.id && !linked.has(t.id)).slice(0, 40)
-  }, [found, links, task.id])
-
-  const save = () => {
-    if (!picked) return
-    const [type, from, to] =
-      kind === 'relates' ? (['relates', task.id, picked] as const) : kind === 'parent-of' ? (['parent', task.id, picked] as const) : (['parent', picked, task.id] as const)
-    // A refused link (FR-TASK-LN-4) comes back as a toast; keep the dialog open then.
-    addTaskLink.mutate(
-      { type, fromTaskId: from, toTaskId: to },
-      {
-        onSuccess: () => {
-          onOpenChange(false)
-          setPicked(null)
-          setQ('')
-        },
-      },
-    )
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{m.tasks.links.add}</DialogTitle>
-          <DialogDescription>{m.tasks.links.addDescription(task.key)}</DialogDescription>
-        </DialogHeader>
-        <Select value={kind} onValueChange={(v) => setKind(v as LinkKind)}>
-          <SelectTrigger className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="relates">{m.tasks.links.relatesTo}</SelectItem>
-            <SelectItem value="parent-of">{m.tasks.links.parentOf}</SelectItem>
-            <SelectItem value="subtask-of">{m.tasks.links.subtaskOf}</SelectItem>
-          </SelectContent>
-        </Select>
-        <Input autoFocus placeholder={m.tasks.links.search} value={q} onChange={(e) => setQ(e.target.value)} />
-        <ul className="max-h-64 space-y-0.5 overflow-y-auto">
-          {results.map((t) => (
-            <li key={t.id}>
-              <button
-                onClick={() => setPicked(t.id)}
-                className={cn('flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted', picked === t.id && 'bg-accent text-accent-foreground')}
-              >
-                <span className="font-mono text-xs text-muted-foreground">{t.key}</span>
-                <span className="min-w-0 flex-1 truncate">{t.title}</span>
-                <CategoryDot color={categories.find((p) => p.id === t.categoryId)?.color ?? 'slate'} className="size-2" />
-              </button>
-            </li>
-          ))}
-          {results.length === 0 && <li className="p-3 text-center text-sm text-muted-foreground">{m.tasks.links.noTasks}</li>}
-        </ul>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            {m.common.cancel}
-          </Button>
-          <Button disabled={!picked} onClick={save}>
-            {m.tasks.links.add}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }
 
@@ -173,8 +89,19 @@ export function TaskLinksPanel({ task }: { task: Task }) {
   const all = useTaskList(ALL_TASKS)
   const links = useTaskLinks(task.id)
   const removeTaskLink = useRemoveTaskLink()
+  const addTaskLink = useAddTaskLink()
+  const roles = useLinkRoles()
   const [open, setOpen] = useState(false)
+  const [subtaskOpen, setSubtaskOpen] = useState(false)
   const m = useT().tasks.links
+  const self = selfFromRoles(task, roles)
+  const linked = useMemo(() => new Set(links.flatMap((l) => [l.fromTaskId, l.toTaskId])), [links])
+  const pick = (kind: NewLinkKind, other: Task) => {
+    const [type, from, to] =
+      kind === 'relates' ? (['relates', task.id, other.id] as const) : kind === 'parentOf' ? (['parent', task.id, other.id] as const) : (['parent', other.id, task.id] as const)
+    // A refused link (FR-TASK-LN-4) comes back as a toast; the picker stays open then.
+    addTaskLink.mutate({ type, fromTaskId: from, toTaskId: to }, { onSuccess: () => setOpen(false) })
+  }
 
   const byIdMap = useMemo(() => new Map(all.map((t) => [t.id, t])), [all])
   const byId = (id: string) => byIdMap.get(id)
@@ -198,9 +125,17 @@ export function TaskLinksPanel({ task }: { task: Task }) {
       icon={Link2}
       tint="blue"
       action={
-        <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-          <Plus /> {m.add}
-        </Button>
+        <div className="flex gap-1.5">
+          {/* D-105: a new task that starts as this one's sub-task (one level: not on a sub-task). */}
+          {!self.hasParent && (
+            <Button variant="outline" size="sm" onClick={() => setSubtaskOpen(true)}>
+              <ListPlus /> {m.addSubtask}
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+            <Plus /> {m.add}
+          </Button>
+        </div>
       }
     >
       <div className="space-y-3">
@@ -209,7 +144,22 @@ export function TaskLinksPanel({ task }: { task: Task }) {
         {groups.subs.length > 0 && <Group title={m.subtasks}>{render(groups.subs, (l) => byId(l.toTaskId))}</Group>}
         {groups.rel.length > 0 && <Group title={m.relatesTo}>{render(groups.rel, other)}</Group>}
       </div>
-      <AddLinkDialog task={task} open={open} onOpenChange={setOpen} />
+      <TaskLinkPicker
+        open={open}
+        onOpenChange={setOpen}
+        description={m.addDescription(task.key)}
+        self={self}
+        selfName={task.key}
+        blockInvalid
+        exclude={linked}
+        pending={addTaskLink.isPending}
+        onPick={pick}
+      />
+      <NewTaskDialog
+        open={subtaskOpen}
+        onOpenChange={setSubtaskOpen}
+        initial={{ categoryId: task.categoryId, links: [{ kind: 'subtaskOf', task }] }}
+      />
     </SectionCard>
   )
 }

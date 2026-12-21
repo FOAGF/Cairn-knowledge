@@ -1,5 +1,6 @@
 // List view (FR-TASK-UI-1): rows like the Home page, with more detail. Each row has a checkbox for
 // changing many tasks at once (FR-TASK-UI-7): the header selects all shown, Shift+click a range.
+import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { StatusDropdown } from '@/components/shared/task-status'
 import { PriorityIcon, CategoryBadge, MoreTagsBadge, TagChip, TaskTypeIcon } from '@/components/shared/tint'
@@ -19,7 +20,8 @@ export type TaskSelection = {
   toggleAll: () => void
 }
 
-export function TaskListView({ tasks, categories, selection }: { tasks: Task[]; categories: Category[]; selection: TaskSelection }) {
+/** `sort`: the sort control, at the right end of the top row. */
+export function TaskListView({ tasks, categories, selection, sort }: { tasks: Task[]; categories: Category[]; selection: TaskSelection; sort?: ReactNode }) {
   const navigate = useNavigate()
   // `t` is a task below.
   const m = useT().tasks.list
@@ -28,10 +30,13 @@ export function TaskListView({ tasks, categories, selection }: { tasks: Task[]; 
   const all = ticked === 0 ? false : ticked === tasks.length ? true : 'indeterminate'
   return (
     <div className="rounded-2xl border bg-card p-2 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-      <label className="flex w-fit cursor-pointer items-center gap-3 rounded-lg px-3 py-1.5 text-xs text-muted-foreground select-none hover:text-foreground">
-        <Checkbox checked={all} onCheckedChange={selection.toggleAll} aria-label={m.selectAll} />
-        {ticked > 0 ? m.selectedOf(ticked, tasks.length) : m.selectAllShown(tasks.length)}
-      </label>
+      <div className="flex items-center justify-between gap-2">
+        <label className="flex w-fit cursor-pointer items-center gap-3 rounded-lg px-3 py-1.5 text-xs text-muted-foreground select-none hover:text-foreground">
+          <Checkbox checked={all} onCheckedChange={selection.toggleAll} aria-label={m.selectAll} />
+          {ticked > 0 ? m.selectedOf(ticked, tasks.length) : m.selectAllShown(tasks.length)}
+        </label>
+        {sort}
+      </div>
       <ul className="divide-y border-t">
         {tasks.map((t) => {
           const closed = isClosed(t.status)

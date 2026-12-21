@@ -27,6 +27,8 @@ export const assistant = {
     emptyTitle: 'What would you like to know?',
     emptyText: 'Ask about your tasks and knowledge, or have me create something for you.',
     templatesHint: 'Pick a template, fill in the highlighted blanks (Tab goes to the next one), then send.',
+    /** FR-LLM-AS-16: the line between the copied messages and the fork's own. */
+    forkPoint: 'Forked here. The messages above are a copy.',
     /** `when`: "in 3 days"; null when the time is not known. */
     archived: (when: string | null) => `Archived: read-only, and deleted ${when ?? 'soon'}.`,
   },
@@ -48,6 +50,11 @@ export const assistant = {
     deleteDescription: (title: string) => `"${title}" and its messages are deleted for good. This cannot be undone.`,
     deleteConfirm: 'Delete conversation',
     renameTitle: 'Rename conversation',
+    /** FR-LLM-AS-16: the menu entry, the copy's title and the note once it is open. */
+    fork: 'Fork',
+    forkTitle: (title: string) => `${title} (fork)`,
+    forked: 'Conversation forked',
+    forkedDescription: 'You are in the copy now. Cards that were still open are closed in it.',
   },
   composer: {
     fillIn: (blank: string) => `Fill in ${blank} first`,
@@ -76,6 +83,10 @@ export const assistant = {
     send: 'Send',
     webOn: 'Web search is on for this message. Only what you type is sent: your notes, glossary and earlier messages are not included.',
     historyLeft: (percent: number) => `History: ${percent}% left`,
+    /** D-109: `tokens` is `message.tokens`, over the conversation's replies. */
+    conversationTokens: (tokens: string) => `This conversation: ${tokens}`,
+    /** D-110: the same in a fork, where the copied replies are not counted. */
+    forkTokens: (tokens: string) => `Since the fork: ${tokens}`,
     widen: 'Widen for this conversation',
     oldestDropped: 'The oldest messages are no longer sent to this model.',
     noProvider: (link: LinkPart) => (
@@ -94,6 +105,9 @@ export const assistant = {
     /** After the model's name: the effort level the reply sent. */
     effortNote: (level: string, isDefault: boolean) => ` · ${level} effort${isDefault ? ' (default)' : ''}`,
     thoughtFor: (tokens: string) => ` · thought for ${tokens} tokens`,
+    /** D-109: what the reply's calls read and wrote; `cached` is a rough percentage of the input, null when none. */
+    tokens: (input: string, output: string, cached: number | null) => `${input} tokens in${cached ? ` (~${cached}% cached)` : ''}, ${output} out`,
+    tokensHint: 'As the AI provider counted them, over every model call of the reply. Input includes what the provider read from its cache and, for a web search, everything the search read. Output includes thinking.',
     webOnly: 'Web search, only this message was sent',
     sending: (percent: number) => `Sending the file… ${percent}%`,
   },

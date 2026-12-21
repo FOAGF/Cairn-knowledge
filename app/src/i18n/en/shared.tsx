@@ -53,6 +53,10 @@ export const shared = {
     /** An image that can't be shown. */
     image: (name: string) => `[image: ${name}]`,
     inFolder: (path: string) => `In the knowledge folder: ${path}`,
+    /** The button on a code block. */
+    copy: 'Copy',
+    copied: 'Copied',
+    copyFailed: 'Could not copy the text',
   },
   meaning: {
     partial: (ready: number, items: number) => `Search by meaning covers ${ready} of ${items} items (indexing…)`,

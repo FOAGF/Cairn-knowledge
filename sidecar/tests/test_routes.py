@@ -235,6 +235,22 @@ def test_usage_reads_reasoning_from_dicts_and_objects():
         assert "reasoning_tokens" not in ai._usage(none)
 
 
+def test_usage_reads_the_cached_part_of_the_input():
+    # D-109: part of the input, never more than it; nothing when the provider reports none
+    from types import SimpleNamespace as NS
+    d = {"prompt_tokens": 10, "completion_tokens": 2, "prompt_tokens_details": {"cached_tokens": 6}}
+    assert ai._usage(d) == {"input_tokens": 10, "output_tokens": 2, "cached_tokens": 6}
+    o = NS(prompt_tokens=None, completion_tokens=None, input_tokens=10, output_tokens=2,
+           prompt_tokens_details=None, input_tokens_details=NS(cached_tokens=4),
+           completion_tokens_details=None, output_tokens_details=None)
+    assert ai._usage(o)["cached_tokens"] == 4
+    over = {"prompt_tokens": 10, "completion_tokens": 2, "prompt_tokens_details": {"cached_tokens": 99}}
+    assert ai._usage(over)["cached_tokens"] == 10
+    for n in (None, 0):
+        none = {"prompt_tokens": 1, "completion_tokens": 2, "prompt_tokens_details": {"cached_tokens": n}}
+        assert "cached_tokens" not in ai._usage(none)
+
+
 # ---- streams are closed right after reading (2026-10-18)
 def _open_http_streams():
     """Half-read httpx response generators that are still alive (suspended, not closed)."""

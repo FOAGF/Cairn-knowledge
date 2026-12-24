@@ -2,14 +2,11 @@
 // The tasks and pages opened last come first, and picking one counts as opening it (D-94).
 import { type Completion, type CompletionContext, type CompletionResult, insertCompletionText, pickedCompletion } from '@codemirror/autocomplete'
 import { commands, type OpenedKind } from '@/api/bindings'
-import { openedFirst, recentlyOpened, recordOpened } from '@/api/opened'
+import { OPENED_FIRST, openedFirst, recentlyOpened, recordOpened } from '@/api/opened'
 import { searchOnce } from '@/api/search'
 import { fetchAllTasks } from '@/api/tasks'
 import { pageLink } from '@/lib/mentions'
 import { rememberPageTitle } from './pageTitles'
-
-/** With nothing typed yet, the lists start with at most this many opened before (D-94). */
-const OPENED_FIRST = 10
 
 /**
  * Tasks for `#query`: key or title contains it, key matches first (also the Assistant's box,

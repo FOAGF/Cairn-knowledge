@@ -1,7 +1,9 @@
 // The task link picker (FR-TASK-LN-1, -2, -4; D-105): a link type, then a search. The task page
 // and the New task dialog both use it. Every task is offered; a picked task that breaks a rule shows
 // the reason in red. On the task page that pick can't be added; in New task it is added and marked
-// red there, until it is removed. Rust checks the rules again when saving.
+// red there, until it is removed. Rust checks the rules again when saving. The tasks opened last
+// come first, as in the `#` suggestions, and adding one counts as opening it (D-94, D-112).
+import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { CategoryDot } from '@/components/shared/tint'
 import { Button } from '@/components/ui/button'
@@ -11,7 +13,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { useCategoryList } from '@/api/categories'
-import { type NewLinkKind, type Task, useLinkRoles, useTasks } from '@/api/tasks'
+import { OPENED_FIRST, openedFirst, recentlyOpened, recordOpened } from '@/api/opened'
+import { ALL_TASKS, type NewLinkKind, type Task, useLinkRoles, useTasks } from '@/api/tasks'
 import { KINDS, linkProblem, type LinkSelf, problemText } from './linkRules'
 
 export function TaskLinkPicker({
@@ -56,14 +59,28 @@ export function TaskLinkPicker({
     }
   }
 
-  // Rust searches key, title and description; closed tasks can be linked too.
+  // Rust searches key, title and description; closed tasks can be linked too. Every match is
+  // fetched, so a task opened lately can move up from far down the due-date order.
   const text = q.trim()
-  const filter = useMemo(() => ({ text, limit: 60, includeClosed: true }), [text])
+  const filter = useMemo(() => (text ? { text, includeClosed: true } : ALL_TASKS), [text])
   const found = useTasks(filter).data
+  // Read again each time the picker opens.
+  const recent = useQuery({ queryKey: ['opened', 'task'], queryFn: () => recentlyOpened('task'), enabled: open, staleTime: 0 }).data
 
-  const results = useMemo(() => (found ?? []).filter((t) => t.id !== self.id && !exclude.has(t.id)).slice(0, 40), [found, self.id, exclude])
+  // D-112: the order of the `#` suggestions (D-94). The tasks opened before come first, most recent
+  // first: every match when something is typed, at most 10 when not; then the rest by due date.
+  const results = useMemo(() => {
+    const offered = (found ?? []).filter((t) => t.id !== self.id && !exclude.has(t.id))
+    return openedFirst(offered, (t) => t.id, recent ?? [], text ? Infinity : OPENED_FIRST).slice(0, 40)
+  }, [found, recent, text, self.id, exclude])
   // FR-TASK-LN-4, checked when a task is picked.
   const problem = picked ? linkProblem(kind, picked.id, self, roles) : null
+
+  const add = () => {
+    if (!picked) return
+    recordOpened('task', picked.id) // D-94: a pick counts as opening it
+    onPick(kind, picked)
+  }
 
   const label = { relates: m.tasks.links.relatesTo, parentOf: m.tasks.links.parentOf, subtaskOf: m.tasks.links.subtaskOf }
 
@@ -118,7 +135,7 @@ export function TaskLinkPicker({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {m.common.cancel}
           </Button>
-          <Button disabled={!picked || pending || (blockInvalid && !!problem)} onClick={() => picked && onPick(kind, picked)}>
+          <Button disabled={!picked || pending || (blockInvalid && !!problem)} onClick={add}>
             {m.tasks.links.add}
           </Button>
         </DialogFooter>

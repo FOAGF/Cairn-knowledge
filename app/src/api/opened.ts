@@ -2,6 +2,9 @@
 // tasks and pages first. Opening a task or page, or picking it from a list, records it.
 import { commands, type OpenedKind } from './bindings'
 
+/** With nothing typed yet, a list starts with at most this many opened before (D-94). */
+export const OPENED_FIRST = 10
+
 /** Records a task or page as opened; a failure only costs its place in the suggestion lists. */
 export function recordOpened(kind: OpenedKind, id: string) {
   commands.recordOpened(kind, id).catch(() => {})

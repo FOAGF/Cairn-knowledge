@@ -14,7 +14,7 @@ import { installDraftCloseHook } from '@/api/drafts'
 import { useSettingsQuery } from '@/api/settings'
 import { useKnowledgeProgressSync } from '@/api/storage'
 import { useSearchModelDoneToasts } from '@/api/searchModel'
-import { seedDevTasks } from '@/api/tasks'
+import { seedDevTasks, useTaskListsFollowDay } from '@/api/tasks'
 import * as mock from '@/lib/mock-data'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -88,6 +88,7 @@ let seeded = false
 
 export function AppShell() {
   useDataChangedSync()
+  useTaskListsFollowDay()
   useLlmDeltaSync()
   useKnowledgeProgressSync()
   useSearchModelDoneToasts()

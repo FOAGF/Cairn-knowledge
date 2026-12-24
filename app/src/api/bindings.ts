@@ -2544,7 +2544,8 @@ export type TaskSnapshot = {
 
 export type TaskSortField = 
 /**
- *  Soonest first; tasks without a due date last. On the same day, and without a date, newest
+ *  The due date closest to today first, before or after it (of two as far away, the overdue
+ *  one); tasks without a due date last (D-113). On the same day, and without a date, newest
  *  first (D-93).
  */
 "due" | 

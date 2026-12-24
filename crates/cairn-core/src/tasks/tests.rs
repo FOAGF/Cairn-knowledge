@@ -1213,6 +1213,55 @@ fn due_sort_puts_newer_tasks_first_on_the_same_day_and_without_a_date() {
 }
 
 #[test]
+fn due_sort_puts_the_date_closest_to_today_first() {
+    // D-113
+    let mut e = env();
+    let a = e.a.clone();
+    let mut mk = |title: &str, due: Option<&str>, done: bool| {
+        create(
+            &mut e.db,
+            NewTask {
+                category_id: a.clone(),
+                title: title.into(),
+                due_date: due.map(Into::into),
+                status: done.then_some(TaskStatus::Done),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .title
+    };
+    mk("long overdue", Some("2026-11-30"), false);
+    mk("next year", Some("2027-01-15"), false);
+    mk("in two days", Some("2026-12-26"), false);
+    mk("no date", None, false);
+    mk("two days overdue", Some("2026-12-22"), false);
+    mk("today", Some("2026-12-24"), false);
+    mk("done yesterday", Some("2026-12-23"), true);
+    let titles = |filter: TaskFilter| {
+        list_on(e.db.conn(), &filter, d("2026-12-24"))
+            .unwrap()
+            .into_iter()
+            .map(|t| t.title)
+            .collect::<Vec<_>>()
+    };
+    // 0, 2 (overdue before upcoming), 2, 22, 24 days away, then no date.
+    assert_eq!(
+        titles(TaskFilter::default()),
+        vec!["today", "two days overdue", "in two days", "next year", "long overdue", "no date"]
+    );
+    // Closed tasks take their place by the same rule; a limit keeps the closest.
+    assert_eq!(
+        titles(TaskFilter {
+            include_closed: Some(true),
+            limit: Some(3),
+            ..Default::default()
+        }),
+        vec!["today", "done yesterday", "two days overdue"]
+    );
+}
+
+#[test]
 fn list_sorting_and_limit() {
     let f = fixture();
     let s = |sort, descending: bool| {
@@ -1225,14 +1274,14 @@ fn list_sorting_and_limit() {
             },
         )
     };
-    // Due: soonest first, no date last.
+    // Due: closest to today (the 14th) first, no date last (D-113).
     assert_eq!(
         s(TaskSortField::Due, false),
-        vec!["AAA-1", "AAA-2", "AAA-3", "BBB-2", "BBB-1"]
+        vec!["AAA-2", "AAA-1", "AAA-3", "BBB-2", "BBB-1"]
     );
     assert_eq!(
         s(TaskSortField::Due, true),
-        vec!["BBB-1", "BBB-2", "AAA-3", "AAA-2", "AAA-1"]
+        vec!["BBB-1", "BBB-2", "AAA-3", "AAA-1", "AAA-2"]
     );
     // Default sort is due; priority high first with a stable tie-breaker (creation order).
     assert_eq!(
@@ -1263,7 +1312,7 @@ fn list_sorting_and_limit() {
                 ..Default::default()
             }
         ),
-        vec!["AAA-1", "AAA-2"]
+        vec!["AAA-2", "AAA-1"]
     );
 }
 

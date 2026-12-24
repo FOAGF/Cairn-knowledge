@@ -5,6 +5,7 @@
 // Query keys: ['tasks', 'list', filter] · ['tasks', 'get', idOrKey] · ['tasks', 'byKeys', keys]
 // · ['tasks', 'labels'] · ['tasks', 'linkRoles'] · ['tasks', 'duplicates', input, score] · ['tasks', 'comments' | 'links' | 'versions' | 'summary', taskId] · ['activity', limit]
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import {
   type ActivityEvent,
   commands,
@@ -22,6 +23,7 @@ import {
   type TaskVersion,
 } from './bindings'
 import { queryClient } from './client'
+import { useLocalDay } from './home'
 import { useSettings } from './settings'
 
 export type {
@@ -61,6 +63,17 @@ export const ALL_TASKS: TaskFilter = { includeClosed: true }
 /** Tasks matching `filter` (filtering and sorting happen in Rust). Keep `filter` stable (useMemo or a constant). */
 export function useTasks(filter: TaskFilter = ALL_TASKS) {
   return useQuery({ queryKey: ['tasks', 'list', filter], queryFn: () => commands.listTasks(filter) })
+}
+
+/**
+ * The due-date order counts from today (D-113), so the task lists are fetched again when the day
+ * changes. Mount once, in the app shell.
+ */
+export function useTaskListsFollowDay() {
+  const day = useLocalDay()
+  useEffect(() => {
+    void queryClient.invalidateQueries({ queryKey: ['tasks', 'list'] })
+  }, [day])
 }
 
 /** Like useTasks, but just the array: empty until loaded, never a new array per render. */
